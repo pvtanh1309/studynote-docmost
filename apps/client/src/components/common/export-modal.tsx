@@ -89,11 +89,7 @@ export default function ExportModal({
         </Modal.Header>
         <Modal.Body>
           <SettingsRow label={t("Format")}>
-            <ExportFormatSelection
-              format={format}
-              onChange={handleChange}
-              isPage={type === "page"}
-            />
+            <ExportFormatSelection format={format} onChange={handleChange} />
           </SettingsRow>
 
           {type === "page" && (
@@ -157,24 +153,15 @@ export default function ExportModal({
 interface ExportFormatSelection {
   format: ExportFormat;
   onChange: (value: string) => void;
-  isPage?: boolean;
 }
-function ExportFormatSelection({
-  format,
-  onChange,
-  isPage,
-}: ExportFormatSelection) {
+function ExportFormatSelection({ format, onChange }: ExportFormatSelection) {
   const { t } = useTranslation();
 
   const data = [
     { value: "markdown", label: "Markdown" },
     { value: "html", label: "HTML" },
-    ...(isPage
-      ? [
-          { value: "docx", label: "Word (.docx)" },
-          { value: "pdf", label: "PDF" },
-        ]
-      : []),
+    { value: "docx", label: "Word (.docx)" },
+    { value: "pdf", label: "PDF" },
   ];
 
   return (

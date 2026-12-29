@@ -2,6 +2,7 @@ import { MantineProvider } from "@mantine/core";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { exportPage } from "@/features/page/services/page-service.ts";
+import { exportSpace } from "@/features/space/services/space-service";
 import ExportModal from "./export-modal";
 
 vi.mock("@/features/page/services/page-service.ts", () => ({
@@ -30,7 +31,7 @@ beforeEach(() => vi.mocked(exportPage).mockClear());
 function renderModal(type: "page" | "space") {
   render(
     <MantineProvider env="test">
-      <ExportModal id="page-id" type={type} open onClose={() => {}} />
+      <ExportModal id="test-id" type={type} open onClose={() => {}} />
     </MantineProvider>,
   );
   fireEvent.click(screen.getByRole("combobox"));
@@ -46,7 +47,7 @@ it.each([
 
   await waitFor(() =>
     expect(exportPage).toHaveBeenCalledWith({
-      pageId: "page-id",
+      pageId: "test-id",
       format,
       includeChildren: false,
       includeAttachments: false,
@@ -54,10 +55,16 @@ it.each([
   );
 });
 
-it("does not offer Word or PDF for a space", async () => {
+it("exports a space to PDF", async () => {
   renderModal("space");
+  fireEvent.click(await screen.findByText("PDF"));
+  fireEvent.click(screen.getByRole("button", { name: "Export" }));
 
-  expect(await screen.findByText("HTML")).toBeTruthy();
-  expect(screen.queryByText("Word (.docx)")).toBeNull();
-  expect(screen.queryByText("PDF")).toBeNull();
+  await waitFor(() =>
+    expect(exportSpace).toHaveBeenCalledWith({
+      spaceId: "test-id",
+      format: "pdf",
+      includeAttachments: false,
+    }),
+  );
 });

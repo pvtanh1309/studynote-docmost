@@ -39,7 +39,7 @@ export class ExportSpaceDto {
   spaceId: string;
 
   @IsString()
-  @IsIn(['html', 'markdown'])
+  @IsIn(['html', 'markdown', 'docx', 'pdf'])
   format: ExportFormat;
 
   @IsOptional()
