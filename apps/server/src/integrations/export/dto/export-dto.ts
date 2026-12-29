@@ -19,7 +19,7 @@ export class ExportPageDto {
   pageId: string;
 
   @IsString()
-  @IsIn(['html', 'markdown'])
+  @IsIn(['html', 'markdown', 'docx'])
   format: ExportFormat;
 
   @IsOptional()
