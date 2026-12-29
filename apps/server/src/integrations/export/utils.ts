@@ -21,6 +21,10 @@ export function getExportExtension(format: string) {
   if (format === ExportFormat.Markdown) {
     return '.md';
   }
+
+  if (format === ExportFormat.Docx) {
+    return '.docx';
+  }
   return;
 }
 
@@ -133,6 +137,52 @@ export function extractPageSlugId(input: string): string {
   }
   const parts = input.split('-');
   return parts.length > 1 ? parts[parts.length - 1] : input;
+}
+
+export function getStandalonePageLink(
+  block: any,
+  baseUrl: string,
+): string | null {
+  if (block.type !== 'paragraph') return null;
+
+  // The editor adds a space after a mention, so blank text does not count
+  const nodes = (block.content ?? []).filter(
+    (node: any) => node.type !== 'text' || node.text.trim(),
+  );
+  if (nodes.length !== 1) return null;
+
+  const [node] = nodes;
+  if (node.type === 'mention') {
+    return node.attrs.entityType === 'page' ? node.attrs.entityId : null;
+  }
+
+  const link = node.marks?.find((mark: any) => mark.type === 'link');
+  const href: string = link?.attrs?.href ?? '';
+  const path = href.startsWith(`${baseUrl}/`)
+    ? href.slice(baseUrl.length)
+    : href;
+  if (!path.startsWith('/')) return null;
+
+  const match = path.match(INTERNAL_LINK_REGEX);
+  return match ? extractPageSlugId(match[5]) : null;
+}
+
+export function shiftFootnotes(node: any, offset: number): any {
+  const shifted = { ...node };
+  if (node.type === 'footnoteReference') {
+    const number = Number(node.attrs.referenceNumber) + offset;
+    shifted.attrs = { ...node.attrs, referenceNumber: String(number) };
+  }
+  if (node.type === 'footnote') {
+    const number = Number(String(node.attrs.id).replace('fn:', '')) + offset;
+    shifted.attrs = { ...node.attrs, id: `fn:${number}` };
+  }
+  if (node.content) {
+    shifted.content = node.content.map((child: any) =>
+      shiftFootnotes(child, offset),
+    );
+  }
+  return shifted;
 }
 
 // the file name a page gets, compared the way case-insensitive file systems do

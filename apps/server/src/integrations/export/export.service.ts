@@ -23,6 +23,8 @@ import {
   PageExportTree,
   replaceInternalLinks,
   updateAttachmentUrlsToLocalPaths,
+  getStandalonePageLink,
+  shiftFootnotes,
 } from './utils';
 import {
   ExportHtmlBlock,
@@ -50,10 +52,11 @@ import {
   getHtmlBlockIds,
   mapHtmlBlocks,
 } from '../../common/helpers/prosemirror/html-block.utils';
-import { htmlToMarkdown, ItemsByLabel } from '@docmost/editor-ext';
+import { htmlToMarkdown, ItemsByLabel, pageNodeToDocxBuffer } from '@docmost/editor-ext';
 import { validate as isValidUUID } from 'uuid';
 
 type AllowedAttachment = { id: string; fileName: string; filePath: string };
+type AllowedAttachments = Map<string, AllowedAttachment>;
 type HtmlBlocks = Map<string, Pick<HtmlBlock, 'pageId' | 'content'>>;
 
 const exportExtensions = templateExtensions.map((extension) =>
@@ -65,6 +68,22 @@ const exportExtensions = templateExtensions.map((extension) =>
       })
     : extension,
 );
+
+const FILE_URL_REGEX = /^\/?(?:api\/)?files\/([^/]+)\//;
+
+const FOOTNOTES_PER_PAGE = 1000;
+
+function getContentWithTitle(page: Pick<Page, 'title' | 'content'>) {
+  const doc = getProsemirrorContent(page.content);
+  if (!page.title) return doc;
+
+  const titleNode = {
+    type: 'heading',
+    attrs: { level: 1 },
+    content: [{ type: 'text', text: page.title }],
+  };
+  return { ...doc, content: [titleNode, ...(doc.content ?? [])] };
+}
 
 @Injectable()
 export class ExportService {
@@ -83,16 +102,7 @@ export class ExportService {
   ) {}
 
   async exportPage(format: string, page: Page) {
-    const titleNode = {
-      type: 'heading',
-      attrs: { level: 1 },
-      content: [{ type: 'text', text: getPageTitle(page.title) }],
-    };
-
-    const doc = getProsemirrorContent(page.content);
-    const prosemirrorJson = page.title
-      ? { ...doc, content: [titleNode, ...(doc.content ?? [])] }
-      : doc;
+    const prosemirrorJson = getContentWithTitle(page);
 
     const pageHtml = generateHTML(prosemirrorJson, exportExtensions);
 
@@ -115,6 +125,102 @@ export class ExportService {
     }
 
     return;
+  }
+
+  async exportPageToDocx(
+    page: Page,
+    attachments: AllowedAttachments,
+  ): Promise<Buffer> {
+    const node = jsonToNode(getContentWithTitle(page));
+    return pageNodeToDocxBuffer(node, (src) =>
+      this.readImage(src, attachments),
+    );
+  }
+
+  private async readImage(
+    src: string,
+    attachments: AllowedAttachments,
+  ): Promise<Uint8Array> {
+    const attachmentId = FILE_URL_REGEX.exec(src)?.[1] ?? src;
+    const attachment = attachments.get(attachmentId);
+    // An empty result makes the serializer skip the image
+    if (!attachment) return new Uint8Array();
+
+    try {
+      return await this.storageService.read(attachment.filePath);
+    } catch (err) {
+      this.logger.warn(`Word export image error ${attachment.id}`, err);
+      return new Uint8Array();
+    }
+  }
+
+  private async renderPage(
+    format: string,
+    page: Page,
+    attachments: AllowedAttachments,
+  ): Promise<string | Buffer> {
+    return format === ExportFormat.Docx
+      ? this.exportPageToDocx(page, attachments)
+      : this.exportPage(format, page);
+  }
+
+  private async embedLinkedPages(
+    root: Page,
+    baseUrl: string,
+    userId?: string,
+    ignorePermissions = false,
+  ) {
+    const embeddedIds = new Set([root.id]);
+
+    const embed = async (doc: any): Promise<any> => {
+      const blocks = [];
+      for (const block of doc.content ?? []) {
+        const link = getStandalonePageLink(block, baseUrl);
+        const page = link
+          ? await this.findLinkedPage(link, root, userId, ignorePermissions)
+          : undefined;
+
+        // Embedding each page once stops pages that link to each other from looping
+        if (!page || embeddedIds.has(page.id)) {
+          blocks.push(block);
+          continue;
+        }
+
+        // Every page numbers its footnotes from 1, so each one gets its own range
+        const offset = embeddedIds.size * FOOTNOTES_PER_PAGE;
+        embeddedIds.add(page.id);
+        const content = shiftFootnotes(getContentWithTitle(page), offset);
+        blocks.push(...(await embed(content)).content);
+      }
+      return { ...doc, content: blocks };
+    };
+
+    return embed(getProsemirrorContent(root.content));
+  }
+
+  private async findLinkedPage(
+    idOrSlugId: string,
+    root: Page,
+    userId?: string,
+    ignorePermissions = false,
+  ) {
+    // Export can be disabled per space, so pages from other spaces stay links
+    const page = await this.db
+      .selectFrom('pages')
+      .select(['id', 'title', 'content'])
+      .where(isValidUUID(idOrSlugId) ? 'id' : 'slugId', '=', idOrSlugId)
+      .where('spaceId', '=', root.spaceId)
+      .where('deletedAt', 'is', null)
+      .executeTakeFirst();
+
+    if (!page || ignorePermissions || !userId) return page;
+
+    const accessibleIds = await this.pagePermissionRepo.filterAccessiblePageIds({
+      pageIds: [page.id],
+      userId,
+      spaceId: root.spaceId,
+    });
+    return accessibleIds.includes(page.id) ? page : undefined;
   }
 
   async exportPages(
@@ -173,6 +279,15 @@ export class ExportService {
       pages.length === 1 && !includeAttachments && htmlBlocks.size === 0;
 
     if (isSinglePage) {
+      if (format === ExportFormat.Docx) {
+        pages[0].content = await this.embedLinkedPages(
+          pages[0],
+          baseUrl,
+          userId,
+          ignorePermissions,
+        );
+      }
+
       let content = await this.turnPageMentionsToLinks(
         getProsemirrorContent(pages[0].content),
         pages[0].workspaceId,
@@ -181,10 +296,19 @@ export class ExportService {
         ignorePermissions,
       );
       content = await this.applyCurrentUserNames(content, pages[0].workspaceId);
-      const pageContent = await this.exportPage(format, {
-        ...pages[0],
-        content: mapHtmlBlocks(content, () => null),
-      });
+      const attachments: AllowedAttachments =
+        format === ExportFormat.Docx
+          ? await this.resolveAccessibleAttachments(
+              { [pageId]: pages },
+              userId,
+              ignorePermissions,
+            )
+          : new Map();
+      const pageContent = await this.renderPage(
+        format,
+        { ...pages[0], content: mapHtmlBlocks(content, () => null) },
+        attachments,
+      );
       return { type: 'file' as const, content: pageContent, page: pages[0] };
     }
 
@@ -308,7 +432,9 @@ export class ExportService {
 
     // Batch resolve attachments once for the whole export so we only run the
     // owning-page view check a single time, regardless of page count.
-    const allowedAttachments = includeAttachments
+    const needsAttachments =
+      includeAttachments || format === ExportFormat.Docx;
+    const allowedAttachments = needsAttachments
       ? await this.resolveAccessibleAttachments(tree, userId, ignorePermissions)
       : new Map<string, AllowedAttachment>();
 
@@ -383,10 +509,11 @@ export class ExportService {
         }
 
         const pageTitle = getSafePageTitle(page.title);
-        const pageExportContent = await this.exportPage(format, {
-          ...page,
-          content: updatedJsonContent,
-        });
+        const pageExportContent = await this.renderPage(
+          format,
+          { ...page, content: updatedJsonContent },
+          allowedAttachments,
+        );
 
         folder.file(
           `${pageTitle}${getExportExtension(format)}`,

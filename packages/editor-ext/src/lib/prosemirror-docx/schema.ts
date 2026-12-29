@@ -1,5 +1,6 @@
 import { sanitizeCloudFileItems, sanitizeCloudStorageUrl, sanitizeCloudItemId } from '../cloud-storage/cloud-storage';
 import {
+  BorderStyle,
   BuilderElement,
   CheckBoxUtil,
   ExternalHyperlink,
@@ -51,6 +52,13 @@ function toDocxColor(input?: string): string | undefined {
   }
   return undefined;
 }
+
+const TABLE_BORDER = { style: BorderStyle.SINGLE, size: 4, color: 'CED4DA' };
+
+const CELL_PARAGRAPH_STYLES: Record<string, string> = {
+  tableHeader: 'TableHeader',
+  tableCell: 'TableText',
+};
 
 // Images and diagrams embed via the image resolver, at the node's width and alignment.
 const renderImage: NodeSerializerAsync[string] = async (state, node) => {
@@ -175,9 +183,10 @@ export const defaultAsyncNodes: NodeSerializerAsync = {
   text(state, node) {
     state.text(node.text ?? '');
   },
-  async paragraph(state, node) {
+  async paragraph(state, node, parent) {
     await state.renderInline(node);
-    state.closeBlock(node);
+    const style = CELL_PARAGRAPH_STYLES[parent.type.name];
+    state.closeBlock(node, style ? { style } : undefined);
   },
   async heading(state, node) {
     await state.renderInline(node);
@@ -227,7 +236,22 @@ export const defaultAsyncNodes: NodeSerializerAsync = {
     await state.renderContent(node);
   },
   async table(state, node) {
-    await state.table(node);
+    await state.table(node, {
+      getCellOptions: (cell) =>
+        cell.type.name === 'tableHeader'
+          ? { shading: { type: ShadingType.CLEAR, fill: 'F1F3F5' } }
+          : {},
+      tableOptions: {
+        borders: {
+          top: TABLE_BORDER,
+          bottom: TABLE_BORDER,
+          left: TABLE_BORDER,
+          right: TABLE_BORDER,
+          insideHorizontal: TABLE_BORDER,
+          insideVertical: TABLE_BORDER,
+        },
+      },
+    });
   },
   // Docmost stores LaTeX in attrs.text.
   mathInline(state, node) {
@@ -404,37 +428,37 @@ export async function pageNodeToDocxBuffer(
   const wordDoc = await serializer.serializeAsync(
     doc,
     { getImageBuffer },
-    // docx's built-in heading styles are blue (#2E74B5 / #1F4D78). The editor
-    // has no heading color, so override the default heading run colors to the
-    // normal text color. Sizes/italics mirror docx's own defaults so only the
-    // color changes.
+        // docx's defaults are blue headings and Times New Roman. Match the editor's look instead.
     () =>
       ({
         styles: {
           default: {
-            document: { paragraph: { spacing: { after: 160 } } },
+            document: {
+              run: { font: 'Arial', size: 22 },
+              paragraph: { spacing: { after: 160 } },
+            },
             heading1: {
-              run: { color: '000000', size: 32 },
+              run: { color: '000000', size: 40, bold: true},
               paragraph: {
                 keepNext: true,
                 keepLines: true,
-                spacing: { before: 240, after: 0 },
+                spacing: { before: 240, after: 120 },
               },
             },
             heading2: {
-              run: { color: '000000', size: 26 },
+              run: { color: '000000', size: 32, bold: true },
               paragraph: {
                 keepNext: true,
                 keepLines: true,
-                spacing: { before: 40, after: 0 },
+                spacing: { before: 200, after: 80 },
               },
             },
             heading3: {
-              run: { color: '000000', size: 24 },
+              run: { color: '000000', size: 28, bold: true},
               paragraph: {
                 keepNext: true,
                 keepLines: true,
-                spacing: { before: 40, after: 0 },
+                spacing: { before: 200, after: 80 },
               },
             },
             heading4: {
@@ -464,6 +488,18 @@ export async function pageNodeToDocxBuffer(
           },
           // Toggle blocks show expanded, without entering the outline as headings do.
           paragraphStyles: [
+            {
+              id: 'TableText',
+              name: 'Table Text',
+              basedOn: 'Normal',
+              paragraph: { spacing: { before: 60, after: 60 } },
+            },
+            {
+              id: 'TableHeader',
+              name: 'Table Header',
+              basedOn: 'TableText',
+              run: { bold: true },
+            },
             {
               id: 'DetailsSummary',
               name: 'Toggle Summary',

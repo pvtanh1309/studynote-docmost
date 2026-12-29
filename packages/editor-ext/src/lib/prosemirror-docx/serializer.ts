@@ -738,11 +738,11 @@ export class DocxSerializerStateAsync {
       new ImageRun(
         image.type === 'svg'
           ? {
-              type: 'svg',
-              data: buffer,
-              fallback: { type: 'png', data: BLANK_PNG },
-              transformation,
-            }
+            type: 'svg',
+            data: buffer,
+            fallback: { type: 'png', data: BLANK_PNG },
+            transformation,
+          }
           : { type: image.type, data: buffer, transformation },
       ),
     );
@@ -768,7 +768,7 @@ export class DocxSerializerStateAsync {
   async table(
     node: Node,
     opts: {
-      getCellOptions?: (cell: Node) => ITableCellOptions;
+      getCellOptions?: (cell: Node) => Partial<ITableCellOptions>;
       getRowOptions?: (row: Node) => Omit<ITableRowOptions, 'children'>;
       tableOptions?: Omit<ITableOptions, 'rows'>;
     } = {},

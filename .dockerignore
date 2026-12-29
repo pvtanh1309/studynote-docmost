@@ -1,6 +1,9 @@
 **/node_modules
-**/.git
 **/dist
-/data
-**/.env*
-**/.nx
+.git
+.gitignore
+.env
+.env.*
+.claude
+.vscode
+data
