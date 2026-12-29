@@ -82,6 +82,13 @@ To get started with Docmost, please refer to our [documentation](https://docmost
 <img alt="calendar" src="https://github.com/user-attachments/assets/a08d23e0-fea6-418d-ba21-69648f3ee95b" width="70%">
 </p>
 
+### Changes in this fork
+
+This repository is based on [Docmost](https://github.com/docmost/docmost) and is not affiliated with it.
+
+- Export pages to Word (.docx) in the community edition, using an independent implementation outside the enterprise directories. Linked pages can be embedded in the same document.
+- Docker Compose reads secrets from `.env`, pins the image version and waits for healthy dependencies.
+
 ### License
 Docmost core is licensed under the open-source AGPL 3.0 license.  
 Enterprise features are available under an enterprise license (Enterprise Edition).  
