@@ -18,6 +18,7 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { HealthModule } from './integrations/health/health.module';
 import { ExportModule } from './integrations/export/export.module';
 import { ImportModule } from './integrations/import/import.module';
+import { PdfConversionModule } from './integrations/pdf-conversion/pdf-conversion.module';
 import { LinkPreviewModule } from './integrations/link-preview/link-preview.module';
 import { SecurityModule } from './integrations/security/security.module';
 import { TelemetryModule } from './integrations/telemetry/telemetry.module';
@@ -92,6 +93,7 @@ try {
     HealthModule,
     ImportModule,
     ExportModule,
+    PdfConversionModule,
     LinkPreviewModule,
     StorageModule.forRootAsync({
       imports: [EnvironmentModule],
