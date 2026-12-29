@@ -52,7 +52,7 @@ export class ImportController {
     @AuthUser() user: User,
     @AuthWorkspace() workspace: Workspace,
   ) {
-    const validFileExtensions = ['.md', '.html', '.docx', '.pdf'];
+    const validFileExtensions = ['.md', '.html', '.docx', '.pdf', '.pptx'];
 
     const sizeLimit = '30mb';
     const maxFileSize = bytes(sizeLimit);
@@ -115,6 +115,7 @@ export class ImportController {
       '.html': 'html',
       '.docx': 'docx',
       '.pdf': 'pdf',
+      '.pptx': 'pptx',
     };
 
     if (createdPage) {
