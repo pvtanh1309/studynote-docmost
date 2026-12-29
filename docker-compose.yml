@@ -11,6 +11,7 @@ services:
       APP_SECRET: '${APP_SECRET:?APP_SECRET is required}'
       DATABASE_URL: 'postgresql://docmost:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/docmost'
       REDIS_URL: 'redis://redis:6379'
+      GOTENBERG_URL: 'http://gotenberg:3000'
     ports:
       - "3000:3000"
     restart: unless-stopped
@@ -45,6 +46,15 @@ services:
       timeout: 3s
       retries: 5
 
+  gotenberg:
+    image: gotenberg/gotenberg:9.18.0-libreoffice
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
 
 volumes:
   docmost:
