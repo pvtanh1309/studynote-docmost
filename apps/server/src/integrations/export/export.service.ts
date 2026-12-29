@@ -50,7 +50,7 @@ import {
   getHtmlBlockIds,
   mapHtmlBlocks,
 } from '../../common/helpers/prosemirror/html-block.utils';
-import { htmlToMarkdown, ItemsByLabel } from '@docmost/editor-ext';
+import { htmlToMarkdown, ItemsByLabel, pageNodeToDocxBuffer } from '@docmost/editor-ext';
 import { validate as isValidUUID } from 'uuid';
 
 type AllowedAttachment = { id: string; fileName: string; filePath: string };
@@ -65,6 +65,18 @@ const exportExtensions = templateExtensions.map((extension) =>
       })
     : extension,
 );
+
+function getContentWithTitle(page: Page) {
+  const doc = getProsemirrorContent(page.content);
+  if (!page.title) return doc;
+
+  const titleNode = {
+    type: 'heading',
+    attrs: { level: 1 },
+    content: [{ type: 'text', text: page.title }],
+  };
+  return { ...doc, content: [titleNode, ...(doc.content ?? [])] };
+}
 
 @Injectable()
 export class ExportService {
@@ -83,16 +95,7 @@ export class ExportService {
   ) {}
 
   async exportPage(format: string, page: Page) {
-    const titleNode = {
-      type: 'heading',
-      attrs: { level: 1 },
-      content: [{ type: 'text', text: getPageTitle(page.title) }],
-    };
-
-    const doc = getProsemirrorContent(page.content);
-    const prosemirrorJson = page.title
-      ? { ...doc, content: [titleNode, ...(doc.content ?? [])] }
-      : doc;
+    const prosemirrorJson = getContentWithTitle(page);
 
     const pageHtml = generateHTML(prosemirrorJson, exportExtensions);
 
@@ -115,6 +118,21 @@ export class ExportService {
     }
 
     return;
+  }
+
+  async exportPageToDocx(page: Page): Promise<Buffer> {
+    const node = jsonToNode(getContentWithTitle(page));
+    // An empty result makes the serializer skip the image
+    return pageNodeToDocxBuffer(node, async () => new Uint8Array());
+  }
+
+  private async renderPage(
+    format: string,
+    page: Page,
+  ): Promise<string | Buffer> {
+    return format === ExportFormat.Docx
+      ? this.exportPageToDocx(page)
+      : this.exportPage(format, page);
   }
 
   async exportPages(
@@ -181,7 +199,7 @@ export class ExportService {
         ignorePermissions,
       );
       content = await this.applyCurrentUserNames(content, pages[0].workspaceId);
-      const pageContent = await this.exportPage(format, {
+      const pageContent = await this.renderPage(format, {
         ...pages[0],
         content: mapHtmlBlocks(content, () => null),
       });
@@ -383,7 +401,7 @@ export class ExportService {
         }
 
         const pageTitle = getSafePageTitle(page.title);
-        const pageExportContent = await this.exportPage(format, {
+        const pageExportContent = await this.renderPage(format, {
           ...page,
           content: updatedJsonContent,
         });

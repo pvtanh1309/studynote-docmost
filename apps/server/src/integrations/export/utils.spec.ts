@@ -1,4 +1,4 @@
-import { buildTree, getSafePageTitle } from './utils';
+import { buildTree, getExportExtension, getSafePageTitle } from './utils';
 
 const page = (title: string, parentPageId: string | null = null) =>
   ({ id: title, slugId: title, title, parentPageId }) as any;
@@ -48,5 +48,11 @@ describe('buildTree', () => {
       'x'.repeat(255),
       `${'x'.repeat(251)} (1)`,
     ]);
+  });
+});
+
+describe('getExportExtension', () => {
+  it('uses .docx for Word documents', () => {
+    expect(getExportExtension('docx')).toBe('.docx');
   });
 });

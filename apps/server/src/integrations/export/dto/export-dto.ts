@@ -10,6 +10,7 @@ import {
 export enum ExportFormat {
   HTML = 'html',
   Markdown = 'markdown',
+  Docx = 'docx',
 }
 
 export class ExportPageDto {

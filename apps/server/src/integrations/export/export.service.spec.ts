@@ -544,3 +544,27 @@ describe('ExportService pdf blocks', () => {
     expect(markdown.trim()).toBe('');
   });
 });
+
+describe('ExportService Word documents', () => {
+  it('includes the page title and body text', async () => {
+    const { service } = buildService({
+      accessiblePageIds: [],
+      content: {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [{ type: 'text', text: 'Quarterly revenue' }],
+          },
+        ],
+      },
+    });
+
+    const buffer = await exportSinglePage(service, ExportFormat.Docx);
+    const zip = await JSZip.loadAsync(buffer);
+    const xml = await zip.file('word/document.xml').async('string');
+
+    expect(xml).toContain('Source');
+    expect(xml).toContain('Quarterly revenue');
+  });
+});
