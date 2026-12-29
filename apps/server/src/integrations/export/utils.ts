@@ -25,6 +25,10 @@ export function getExportExtension(format: string) {
   if (format === ExportFormat.Docx) {
     return '.docx';
   }
+
+  if (format === ExportFormat.Pdf) {
+    return '.pdf';
+  }
   return;
 }
 

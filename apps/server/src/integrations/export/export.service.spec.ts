@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import {
   CamelCasePlugin,
   CompiledQuery,
@@ -59,6 +60,7 @@ function buildService(opts: {
   htmlBlocks?: object[];
   attachments?: object[];
   readFile?: jest.Mock;
+  gotenbergUrl?: string;
 }) {
   const queries: CompiledQuery[] = [];
   const driver = new DummyDriver();
@@ -132,7 +134,7 @@ function buildService(opts: {
     pagePermissionRepo as any,
     db as any,
     { read: opts.readFile } as any,
-    {} as any,
+    { getGotenbergUrl: () => opts.gotenbergUrl } as any,
     domainService as any,
     spaceMemberRepo,
     { findActiveNamesByIds } as any,
@@ -653,6 +655,50 @@ describe('ExportService linked pages in Word', () => {
 
     expect(footnotes).toContain('Source note');
     expect(footnotes).toContain('Linked note');
+  });
+});
+
+describe('ExportService PDF documents', () => {
+  const gotenbergUrl = 'http://gotenberg:3000';
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('converts the Word document with Gotenberg', async () => {
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(new Response('%PDF-converted'));
+    const { service } = buildService({ accessiblePageIds: [], gotenbergUrl });
+
+    const pdf = await exportSinglePage(service, ExportFormat.Pdf);
+
+    expect(pdf.toString()).toBe('%PDF-converted');
+    const [url, request] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${gotenbergUrl}/forms/libreoffice/convert`);
+    const file = (request.body as FormData).get('files') as File;
+    const zip = await JSZip.loadAsync(await file.arrayBuffer());
+    const xml = await zip.file('word/document.xml').async('string');
+    expect(xml).toContain('Source');
+  });
+
+  it('reports that PDF export is not configured without a Gotenberg URL', async () => {
+    const { service } = buildService({ accessiblePageIds: [] });
+
+    await expect(exportSinglePage(service, ExportFormat.Pdf)).rejects.toThrow(
+      'PDF export is not configured',
+    );
+  });
+
+  it.each([
+    ['is down', () => Promise.reject(new Error('connect ECONNREFUSED'))],
+    ['fails', () => Promise.resolve(new Response('', { status: 500 }))],
+  ])('reports that PDF export is unavailable when Gotenberg %s', async (_name, reply) => {
+    jest.spyOn(global, 'fetch').mockImplementation(reply);
+    jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    const { service } = buildService({ accessiblePageIds: [], gotenbergUrl });
+
+    await expect(exportSinglePage(service, ExportFormat.Pdf)).rejects.toThrow(
+      'PDF export is unavailable',
+    );
   });
 });
 
