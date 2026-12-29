@@ -13,6 +13,8 @@ import { ExportFormat } from './dto/export-dto';
 import { ExportService } from './export.service';
 import { updateAttachmentUrlsToLocalPaths } from './utils';
 import * as JSZip from 'jszip';
+import { Readable } from 'stream';
+import { buffer } from 'stream/consumers';
 
 jest.mock('@sindresorhus/slugify', () => ({
   __esModule: true,
@@ -28,6 +30,8 @@ const AUDIO_FILE_ID = '019a4f3e-0000-7000-8000-000000000006';
 const PDF_FILE_ID = '019a4f3e-0000-7000-8000-000000000007';
 const OWNED_BLOCK_ID = '019a4f3e-0000-7000-8000-000000000008';
 const FOREIGN_BLOCK_ID = '019a4f3e-0000-7000-8000-000000000009';
+const OWN_IMAGE_ID = '019a4f3e-0000-7000-8000-000000000010';
+const PRIVATE_IMAGE_ID = '019a4f3e-0000-7000-8000-000000000011';
 const BASE_URL = 'https://docs.example.com';
 
 function pageMention(entityId: string, label: string) {
@@ -47,11 +51,13 @@ function docWith(...mentions: object[]) {
   return { type: 'doc', content: [{ type: 'paragraph', content: mentions }] };
 }
 
-// answers every pages select with the mentioned page, everything else with no rows
+// answers pages selects with the mentioned page, attachments selects with opts.attachments
 function buildService(opts: {
   accessiblePageIds: string[];
   content?: object;
   htmlBlocks?: object[];
+  attachments?: object[];
+  readFile?: jest.Mock;
 }) {
   const queries: CompiledQuery[] = [];
   const driver = new DummyDriver();
@@ -70,7 +76,9 @@ function buildService(opts: {
                 space: { id: SPACE_ID, name: 'Private', slug: 'private' },
               },
             ]
-          : [],
+          : query.sql.includes('from "attachments"')
+            ? (opts.attachments ?? [])
+            : [],
       }),
       streamQuery: async function* () {},
     }) as any;
@@ -121,7 +129,7 @@ function buildService(opts: {
     pageRepo as any,
     pagePermissionRepo as any,
     db as any,
-    {} as any,
+    { read: opts.readFile } as any,
     {} as any,
     domainService as any,
     spaceMemberRepo,
@@ -567,4 +575,64 @@ describe('ExportService Word documents', () => {
     expect(xml).toContain('Source');
     expect(xml).toContain('Quarterly revenue');
   });
+
+  it.each([false, true])(
+    'embeds only images the user can open (attachments included: %s)',
+    async (includeAttachments) => {
+      const png = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        'base64',
+      );
+      const readFile = jest.fn().mockResolvedValue(png);
+      const image = (id: string) => ({
+        type: 'image',
+        attrs: { src: `/api/files/${id}/photo.png`, attachmentId: id },
+      });
+      const { service } = buildService({
+        accessiblePageIds: [],
+        content: {
+          type: 'doc',
+          content: [
+            image(OWN_IMAGE_ID),
+            image(PRIVATE_IMAGE_ID),
+            { type: 'image', attrs: { src: 'https://example.com/photo.png' } },
+          ],
+        },
+        attachments: [
+          {
+            id: OWN_IMAGE_ID,
+            file_name: 'photo.png',
+            file_path: 'own.png',
+            page_id: SOURCE_PAGE_ID,
+          },
+          {
+            id: PRIVATE_IMAGE_ID,
+            file_name: 'photo.png',
+            file_path: 'private.png',
+            page_id: MENTIONED_PAGE_ID,
+          },
+        ],
+        readFile,
+      });
+
+      const result = await service.exportPages(
+        SOURCE_PAGE_ID,
+        ExportFormat.Docx,
+        includeAttachments,
+        false,
+        USER_ID,
+      );
+      let docx = result.content as Buffer;
+      if (result.type === 'zip') {
+        const stream = new Readable().wrap(result.stream);
+        const archive = await JSZip.loadAsync(await buffer(stream));
+        docx = await archive.file('Source.docx').async('nodebuffer');
+      }
+
+      const zip = await JSZip.loadAsync(docx);
+      expect(zip.file(/^word\/media\//)).toHaveLength(1);
+      expect(readFile).toHaveBeenCalledWith('own.png');
+      expect(readFile).not.toHaveBeenCalledWith('private.png');
+    },
+  );
 });

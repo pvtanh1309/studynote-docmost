@@ -54,6 +54,7 @@ import { htmlToMarkdown, ItemsByLabel, pageNodeToDocxBuffer } from '@docmost/edi
 import { validate as isValidUUID } from 'uuid';
 
 type AllowedAttachment = { id: string; fileName: string; filePath: string };
+type AllowedAttachments = Map<string, AllowedAttachment>;
 type HtmlBlocks = Map<string, Pick<HtmlBlock, 'pageId' | 'content'>>;
 
 const exportExtensions = templateExtensions.map((extension) =>
@@ -65,6 +66,8 @@ const exportExtensions = templateExtensions.map((extension) =>
       })
     : extension,
 );
+
+const FILE_URL_REGEX = /^\/?(?:api\/)?files\/([^/]+)\//;
 
 function getContentWithTitle(page: Page) {
   const doc = getProsemirrorContent(page.content);
@@ -120,18 +123,40 @@ export class ExportService {
     return;
   }
 
-  async exportPageToDocx(page: Page): Promise<Buffer> {
+  async exportPageToDocx(
+    page: Page,
+    attachments: AllowedAttachments,
+  ): Promise<Buffer> {
     const node = jsonToNode(getContentWithTitle(page));
+    return pageNodeToDocxBuffer(node, (src) =>
+      this.readImage(src, attachments),
+    );
+  }
+
+  private async readImage(
+    src: string,
+    attachments: AllowedAttachments,
+  ): Promise<Uint8Array> {
+    const attachmentId = FILE_URL_REGEX.exec(src)?.[1] ?? src;
+    const attachment = attachments.get(attachmentId);
     // An empty result makes the serializer skip the image
-    return pageNodeToDocxBuffer(node, async () => new Uint8Array());
+    if (!attachment) return new Uint8Array();
+
+    try {
+      return await this.storageService.read(attachment.filePath);
+    } catch (err) {
+      this.logger.warn(`Word export image error ${attachment.id}`, err);
+      return new Uint8Array();
+    }
   }
 
   private async renderPage(
     format: string,
     page: Page,
+    attachments: AllowedAttachments,
   ): Promise<string | Buffer> {
     return format === ExportFormat.Docx
-      ? this.exportPageToDocx(page)
+      ? this.exportPageToDocx(page, attachments)
       : this.exportPage(format, page);
   }
 
@@ -199,10 +224,19 @@ export class ExportService {
         ignorePermissions,
       );
       content = await this.applyCurrentUserNames(content, pages[0].workspaceId);
-      const pageContent = await this.renderPage(format, {
-        ...pages[0],
-        content: mapHtmlBlocks(content, () => null),
-      });
+      const attachments: AllowedAttachments =
+        format === ExportFormat.Docx
+          ? await this.resolveAccessibleAttachments(
+              { [pageId]: pages },
+              userId,
+              ignorePermissions,
+            )
+          : new Map();
+      const pageContent = await this.renderPage(
+        format,
+        { ...pages[0], content: mapHtmlBlocks(content, () => null) },
+        attachments,
+      );
       return { type: 'file' as const, content: pageContent, page: pages[0] };
     }
 
@@ -326,7 +360,9 @@ export class ExportService {
 
     // Batch resolve attachments once for the whole export so we only run the
     // owning-page view check a single time, regardless of page count.
-    const allowedAttachments = includeAttachments
+    const needsAttachments =
+      includeAttachments || format === ExportFormat.Docx;
+    const allowedAttachments = needsAttachments
       ? await this.resolveAccessibleAttachments(tree, userId, ignorePermissions)
       : new Map<string, AllowedAttachment>();
 
@@ -401,10 +437,11 @@ export class ExportService {
         }
 
         const pageTitle = getSafePageTitle(page.title);
-        const pageExportContent = await this.renderPage(format, {
-          ...page,
-          content: updatedJsonContent,
-        });
+        const pageExportContent = await this.renderPage(
+          format,
+          { ...page, content: updatedJsonContent },
+          allowedAttachments,
+        );
 
         folder.file(
           `${pageTitle}${getExportExtension(format)}`,
