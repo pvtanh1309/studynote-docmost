@@ -55,6 +55,7 @@ function docWith(...mentions: object[]) {
 function buildService(opts: {
   accessiblePageIds: string[];
   content?: object;
+  linkedContent?: object;
   htmlBlocks?: object[];
   attachments?: object[];
   readFile?: jest.Mock;
@@ -70,6 +71,7 @@ function buildService(opts: {
                 id: MENTIONED_PAGE_ID,
                 slug_id: 'liveslug',
                 title: 'Live title',
+                content: opts.linkedContent,
                 creator_id: USER_ID,
                 space_id: SPACE_ID,
                 workspace_id: WORKSPACE_ID,
@@ -550,6 +552,107 @@ describe('ExportService pdf blocks', () => {
 
     expect(html).not.toContain('example.com');
     expect(markdown.trim()).toBe('');
+  });
+});
+
+describe('ExportService linked pages in Word', () => {
+  const text = (value: string) => ({ type: 'text', text: value });
+  const paragraph = (...content: object[]) => ({ type: 'paragraph', content });
+  const doc = (...content: object[]) => ({ type: 'doc', content });
+  const mention = pageMention(MENTIONED_PAGE_ID, 'Stored label');
+  const urlLink = {
+    ...text('Subpage'),
+    marks: [
+      { type: 'link', attrs: { href: `${BASE_URL}/s/private/p/sub-liveslug` } },
+    ],
+  };
+  const footnote = (body: string) => [
+    paragraph({
+      type: 'footnoteReference',
+      attrs: { referenceNumber: '1', 'data-id': body },
+    }),
+    {
+      type: 'footnotes',
+      content: [
+        {
+          type: 'footnote',
+          attrs: { id: 'fn:1', 'data-id': body },
+          content: [paragraph(text(body))],
+        },
+      ],
+    },
+  ];
+
+  async function exportWord(
+    content: object,
+    linkedContent: object,
+    accessiblePageIds = [MENTIONED_PAGE_ID],
+  ) {
+    const { service } = buildService({
+      accessiblePageIds,
+      content,
+      linkedContent,
+    });
+    const zip = await JSZip.loadAsync(
+      await exportSinglePage(service, ExportFormat.Docx),
+    );
+    const read = (name: string) => zip.file(`word/${name}.xml`).async('string');
+    return { body: await read('document'), footnotes: await read('footnotes') };
+  }
+
+  it.each([
+    ['mention', [mention, text(' ')]],
+    ['URL', [urlLink]],
+  ])('replaces a %s on its own line with the page', async (_name, line) => {
+    const { body } = await exportWord(
+      doc(paragraph(...line)),
+      doc(paragraph(text('Linked body'))),
+    );
+
+    expect(body).toContain('Live title');
+    expect(body).toContain('Linked body');
+    expect(body).not.toContain('<w:hyperlink');
+  });
+
+  it('keeps a link inside a sentence', async () => {
+    const { body } = await exportWord(
+      doc(paragraph(text('See '), mention)),
+      doc(paragraph(text('Linked body'))),
+    );
+
+    expect(body).toContain('<w:hyperlink');
+    expect(body).not.toContain('Linked body');
+  });
+
+  it('keeps the link when the user cannot open the page', async () => {
+    const { body } = await exportWord(
+      doc(paragraph(mention)),
+      doc(paragraph(text('Linked body'))),
+      [],
+    );
+
+    expect(body).toContain('Stored label');
+    expect(body).not.toContain('Linked body');
+  });
+
+  it('embeds a page only once when it links to itself', async () => {
+    const { body } = await exportWord(
+      doc(paragraph(mention)),
+      doc(paragraph(text('Linked body')), paragraph(mention)),
+    );
+
+    expect(body.split('Linked body')).toHaveLength(2);
+    expect(body).toContain('<w:hyperlink');
+  });
+
+  it('keeps the footnotes of both pages', async () => {
+    const { footnotes } = await exportWord(
+      doc(paragraph(mention), ...footnote('Source note')),
+      doc(...footnote('Linked note')),
+    );
+
+    expect(footnotes).toContain('Source note');
+    expect(footnotes).toContain('Linked note');
   });
 });
 

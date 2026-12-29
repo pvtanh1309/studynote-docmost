@@ -23,6 +23,8 @@ import {
   PageExportTree,
   replaceInternalLinks,
   updateAttachmentUrlsToLocalPaths,
+  getStandalonePageLink,
+  shiftFootnotes,
 } from './utils';
 import {
   ExportHtmlBlock,
@@ -69,7 +71,9 @@ const exportExtensions = templateExtensions.map((extension) =>
 
 const FILE_URL_REGEX = /^\/?(?:api\/)?files\/([^/]+)\//;
 
-function getContentWithTitle(page: Page) {
+const FOOTNOTES_PER_PAGE = 1000;
+
+function getContentWithTitle(page: Pick<Page, 'title' | 'content'>) {
   const doc = getProsemirrorContent(page.content);
   if (!page.title) return doc;
 
@@ -160,6 +164,65 @@ export class ExportService {
       : this.exportPage(format, page);
   }
 
+  private async embedLinkedPages(
+    root: Page,
+    baseUrl: string,
+    userId?: string,
+    ignorePermissions = false,
+  ) {
+    const embeddedIds = new Set([root.id]);
+
+    const embed = async (doc: any): Promise<any> => {
+      const blocks = [];
+      for (const block of doc.content ?? []) {
+        const link = getStandalonePageLink(block, baseUrl);
+        const page = link
+          ? await this.findLinkedPage(link, root, userId, ignorePermissions)
+          : undefined;
+
+        // Embedding each page once stops pages that link to each other from looping
+        if (!page || embeddedIds.has(page.id)) {
+          blocks.push(block);
+          continue;
+        }
+
+        // Every page numbers its footnotes from 1, so each one gets its own range
+        const offset = embeddedIds.size * FOOTNOTES_PER_PAGE;
+        embeddedIds.add(page.id);
+        const content = shiftFootnotes(getContentWithTitle(page), offset);
+        blocks.push(...(await embed(content)).content);
+      }
+      return { ...doc, content: blocks };
+    };
+
+    return embed(getProsemirrorContent(root.content));
+  }
+
+  private async findLinkedPage(
+    idOrSlugId: string,
+    root: Page,
+    userId?: string,
+    ignorePermissions = false,
+  ) {
+    // Export can be disabled per space, so pages from other spaces stay links
+    const page = await this.db
+      .selectFrom('pages')
+      .select(['id', 'title', 'content'])
+      .where(isValidUUID(idOrSlugId) ? 'id' : 'slugId', '=', idOrSlugId)
+      .where('spaceId', '=', root.spaceId)
+      .where('deletedAt', 'is', null)
+      .executeTakeFirst();
+
+    if (!page || ignorePermissions || !userId) return page;
+
+    const accessibleIds = await this.pagePermissionRepo.filterAccessiblePageIds({
+      pageIds: [page.id],
+      userId,
+      spaceId: root.spaceId,
+    });
+    return accessibleIds.includes(page.id) ? page : undefined;
+  }
+
   async exportPages(
     pageId: string,
     format: string,
@@ -216,6 +279,15 @@ export class ExportService {
       pages.length === 1 && !includeAttachments && htmlBlocks.size === 0;
 
     if (isSinglePage) {
+      if (format === ExportFormat.Docx) {
+        pages[0].content = await this.embedLinkedPages(
+          pages[0],
+          baseUrl,
+          userId,
+          ignorePermissions,
+        );
+      }
+
       let content = await this.turnPageMentionsToLinks(
         getProsemirrorContent(pages[0].content),
         pages[0].workspaceId,
