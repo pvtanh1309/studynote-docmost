@@ -86,8 +86,8 @@ To get started with Docmost, please refer to our [documentation](https://docmost
 
 This repository is based on [Docmost](https://github.com/docmost/docmost) and is not affiliated with it.
 
-- Export pages to Word (.docx) in the community edition, using an independent implementation outside the enterprise directories. Linked pages can be embedded in the same document.
-- Docker Compose reads secrets from `.env`, pins the image version and waits for healthy dependencies.
+- Export pages and spaces to Word (.docx) and PDF in the community edition, using an independent implementation outside the enterprise directories. Linked pages can be embedded in single-page exports.
+- Docker Compose reads secrets from `.env`, pins image versions, waits for healthy dependencies and runs Gotenberg for PDF conversion.
 
 ### License
 Docmost core is licensed under the open-source AGPL 3.0 license.  
