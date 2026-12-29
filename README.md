@@ -87,6 +87,7 @@ To get started with Docmost, please refer to our [documentation](https://docmost
 This repository is based on [Docmost](https://github.com/docmost/docmost) and is not affiliated with it.
 
 - Export pages and spaces to Word (.docx) and PDF in the community edition, using an independent implementation outside the enterprise directories. Linked pages can be embedded in single-page exports.
+- Import Word, PDF and PowerPoint (.pptx) files as editable pages, with images stored as page attachments.
 - Docker Compose reads secrets from `.env`, pins image versions, waits for healthy dependencies and runs Gotenberg for PDF conversion.
 
 ### License
