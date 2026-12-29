@@ -92,7 +92,7 @@ export default function ExportModal({
             <ExportFormatSelection
               format={format}
               onChange={handleChange}
-              includeDocx={type === "page"}
+              isPage={type === "page"}
             />
           </SettingsRow>
 
@@ -157,19 +157,24 @@ export default function ExportModal({
 interface ExportFormatSelection {
   format: ExportFormat;
   onChange: (value: string) => void;
-  includeDocx?: boolean;
+  isPage?: boolean;
 }
 function ExportFormatSelection({
   format,
   onChange,
-  includeDocx,
+  isPage,
 }: ExportFormatSelection) {
   const { t } = useTranslation();
 
   const data = [
     { value: "markdown", label: "Markdown" },
     { value: "html", label: "HTML" },
-    ...(includeDocx ? [{ value: "docx", label: "Word (.docx)" }] : []),
+    ...(isPage
+      ? [
+          { value: "docx", label: "Word (.docx)" },
+          { value: "pdf", label: "PDF" },
+        ]
+      : []),
   ];
 
   return (
