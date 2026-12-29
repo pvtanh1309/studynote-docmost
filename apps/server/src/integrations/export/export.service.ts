@@ -3,6 +3,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { jsonToNode, templateExtensions } from '../../collaboration/collaboration.util';
 import { generateHTML } from '../../common/helpers/prosemirror/html';
@@ -72,6 +73,13 @@ const exportExtensions = templateExtensions.map((extension) =>
 const FILE_URL_REGEX = /^\/?(?:api\/)?files\/([^/]+)\//;
 
 const FOOTNOTES_PER_PAGE = 1000;
+
+const PDF_TIMEOUT_MS = 60_000;
+
+// PDFs are converted from the Word document, so both need the same preparation
+function isWordBased(format: string) {
+  return format === ExportFormat.Docx || format === ExportFormat.Pdf;
+}
 
 function getContentWithTitle(page: Pick<Page, 'title' | 'content'>) {
   const doc = getProsemirrorContent(page.content);
@@ -159,9 +167,38 @@ export class ExportService {
     page: Page,
     attachments: AllowedAttachments,
   ): Promise<string | Buffer> {
-    return format === ExportFormat.Docx
-      ? this.exportPageToDocx(page, attachments)
-      : this.exportPage(format, page);
+    if (!isWordBased(format)) return this.exportPage(format, page);
+
+    const docx = await this.exportPageToDocx(page, attachments);
+    return format === ExportFormat.Pdf ? this.convertDocxToPdf(docx) : docx;
+  }
+
+  private async convertDocxToPdf(docx: Buffer): Promise<Buffer> {
+    const gotenbergUrl = this.environmentService.getGotenbergUrl();
+    if (!gotenbergUrl) {
+      throw new ServiceUnavailableException('PDF export is not configured');
+    }
+
+    const form = new FormData();
+    form.append('files', new Blob([new Uint8Array(docx)]), 'page.docx');
+
+    try {
+      const response = await fetch(
+        `${gotenbergUrl}/forms/libreoffice/convert`,
+        {
+          method: 'POST',
+          body: form,
+          signal: AbortSignal.timeout(PDF_TIMEOUT_MS),
+        },
+      );
+      if (!response.ok) {
+        throw new Error(`Gotenberg responded with ${response.status}`);
+      }
+      return Buffer.from(await response.arrayBuffer());
+    } catch (err) {
+      this.logger.error('PDF conversion failed', err);
+      throw new ServiceUnavailableException('PDF export is unavailable');
+    }
   }
 
   private async embedLinkedPages(
@@ -279,7 +316,7 @@ export class ExportService {
       pages.length === 1 && !includeAttachments && htmlBlocks.size === 0;
 
     if (isSinglePage) {
-      if (format === ExportFormat.Docx) {
+      if (isWordBased(format)) {
         pages[0].content = await this.embedLinkedPages(
           pages[0],
           baseUrl,
@@ -297,7 +334,7 @@ export class ExportService {
       );
       content = await this.applyCurrentUserNames(content, pages[0].workspaceId);
       const attachments: AllowedAttachments =
-        format === ExportFormat.Docx
+        isWordBased(format)
           ? await this.resolveAccessibleAttachments(
               { [pageId]: pages },
               userId,
@@ -432,8 +469,7 @@ export class ExportService {
 
     // Batch resolve attachments once for the whole export so we only run the
     // owning-page view check a single time, regardless of page count.
-    const needsAttachments =
-      includeAttachments || format === ExportFormat.Docx;
+    const needsAttachments = includeAttachments || isWordBased(format);
     const allowedAttachments = needsAttachments
       ? await this.resolveAccessibleAttachments(tree, userId, ignorePermissions)
       : new Map<string, AllowedAttachment>();
