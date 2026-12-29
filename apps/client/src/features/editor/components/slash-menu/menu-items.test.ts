@@ -59,6 +59,10 @@ describe("slash menu", () => {
       queryClient.clear();
     }
   });
+  it("offers to embed a PowerPoint file", () => {
+    expect(titles("pptx", editorWhere(true))).toContain("Embed PowerPoint");
+  });
+
   it("hides Tabs where tabs can't be inserted, such as inside a tab", () => {
     expect(titles("tabs", editorWhere(true))).toContain("Tabs");
     expect(titles("tabs", editorWhere(false))).not.toContain("Tabs");

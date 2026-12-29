@@ -44,6 +44,7 @@ import slugify from '@sindresorhus/slugify';
 const packageJson = require('../../../package.json');
 import { EnvironmentService } from '../environment/environment.service';
 import { DomainService } from '../environment/domain.service';
+import { convertToPdf } from '../pdf-conversion/convert-to-pdf';
 import {
   getAttachmentIds,
   getProsemirrorContent,
@@ -73,8 +74,6 @@ const exportExtensions = templateExtensions.map((extension) =>
 const FILE_URL_REGEX = /^\/?(?:api\/)?files\/([^/]+)\//;
 
 const FOOTNOTES_PER_PAGE = 1000;
-
-const PDF_TIMEOUT_MS = 60_000;
 
 // PDFs are converted from the Word document, so both need the same preparation
 function isWordBased(format: string) {
@@ -179,22 +178,8 @@ export class ExportService {
       throw new ServiceUnavailableException('PDF export is not configured');
     }
 
-    const form = new FormData();
-    form.append('files', new Blob([new Uint8Array(docx)]), 'page.docx');
-
     try {
-      const response = await fetch(
-        `${gotenbergUrl}/forms/libreoffice/convert`,
-        {
-          method: 'POST',
-          body: form,
-          signal: AbortSignal.timeout(PDF_TIMEOUT_MS),
-        },
-      );
-      if (!response.ok) {
-        throw new Error(`Gotenberg responded with ${response.status}`);
-      }
-      return Buffer.from(await response.arrayBuffer());
+      return await convertToPdf(gotenbergUrl, docx, 'page.docx');
     } catch (err) {
       this.logger.error('PDF conversion failed', err);
       throw new ServiceUnavailableException('PDF export is unavailable');
