@@ -47,6 +47,21 @@ import {
   canAuthorHtmlBlocks,
   convertImportedHtmlBlocks,
 } from '../../../common/helpers/prosemirror/html-block.utils';
+import { AttachmentType } from '../../../core/attachment/attachment.constants';
+import { getAttachmentFolderPath } from '../../../core/attachment/attachment.utils';
+import { docxToHtml } from '../documents/docx';
+import { ImportedDocument } from '../documents/imported-document';
+import { pdfToHtml } from '../documents/pdf';
+import { pptxToHtml } from '../documents/pptx';
+
+const DOCUMENT_CONVERTERS: Record<
+  string,
+  (buffer: Buffer) => Promise<ImportedDocument>
+> = {
+  '.docx': docxToHtml,
+  '.pdf': pdfToHtml,
+  '.pptx': pptxToHtml,
+};
 
 @Injectable()
 export class ImportService {
@@ -84,35 +99,23 @@ export class ImportService {
     let prosemirrorState = null;
     let createdPage = null;
 
-    // For DOCX, we need the page ID upfront so images can reference it
-    const pageId =
-      fileExtension === '.docx' || fileExtension === '.pdf'
-        ? uuid7()
-        : undefined;
+    // Images in documents need the page ID before the page exists
+    const convertDocument = DOCUMENT_CONVERTERS[fileExtension];
+    const pageId = convertDocument ? uuid7() : undefined;
 
     try {
       if (fileExtension.endsWith('.md')) {
         prosemirrorState = await this.processMarkdown(fileContent);
       } else if (fileExtension.endsWith('.html')) {
         prosemirrorState = await this.processHTML(fileContent, spaceId);
-      } else if (fileExtension.endsWith('.docx')) {
-        prosemirrorState = await this.processDocx(
-          fileBuffer,
-          workspaceId,
-          spaceId,
-          pageId,
-          userId,
-        );
-      } else if (fileExtension.endsWith('.pdf')) {
-        prosemirrorState = await this.processPdf(
-          fileBuffer,
-          workspaceId,
-          spaceId,
-          pageId,
-          userId,
+      } else if (convertDocument) {
+        prosemirrorState = await this.processDocument(
+          await convertDocument(fileBuffer),
+          { pageId, spaceId, workspaceId, creatorId: userId },
         );
       }
     } catch (err) {
+      if (err instanceof BadRequestException) throw err;
       const message = 'Error processing file content';
       this.logger.error(message, err);
       throw new BadRequestException(message);
@@ -237,76 +240,38 @@ export class ImportService {
     }
   }
 
-  async processDocx(
-    fileBuffer: Buffer,
-    workspaceId: string,
-    spaceId: string,
-    pageId: string,
-    userId: string,
+  private async processDocument(
+    { html, images }: ImportedDocument,
+    page: {
+      pageId: string;
+      spaceId: string;
+      workspaceId: string;
+      creatorId: string;
+    },
   ): Promise<any> {
-    let DocxImportModule: any;
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      DocxImportModule = require('./../../../ee/document-import/docx-import.service');
-    } catch (err) {
-      this.logger.error(
-        'DOCX import requested but EE module not bundled in this build',
+    const prosemirrorState = await this.processHTML(html);
+
+    for (const { id, data, ...image } of images) {
+      const folder = getAttachmentFolderPath(
+        AttachmentType.File,
+        page.workspaceId,
       );
-      throw new BadRequestException(
-        'This feature requires a valid enterprise license.',
-      );
+      const filePath = `${folder}/${id}/${image.fileName}`;
+      await this.storageService.upload(filePath, data);
+      await this.db
+        .insertInto('attachments')
+        .values({
+          ...page,
+          ...image,
+          id,
+          filePath,
+          fileSize: data.length,
+          type: AttachmentType.File,
+        })
+        .execute();
     }
 
-    const docxImportService = this.moduleRef.get(
-      DocxImportModule.DocxImportService,
-      { strict: false },
-    );
-
-    const html = await docxImportService.convertDocxToHtml(
-      fileBuffer,
-      workspaceId,
-      spaceId,
-      pageId,
-      userId,
-    );
-
-    return this.processHTML(html);
-  }
-
-  async processPdf(
-    fileBuffer: Buffer,
-    workspaceId: string,
-    spaceId: string,
-    pageId: string,
-    userId: string,
-  ): Promise<any> {
-    let PdfImportModule: any;
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      PdfImportModule = require('./../../../ee/document-import/pdf-import.service');
-    } catch (err) {
-      this.logger.error(
-        'PDF import requested but EE module not bundled in this build',
-      );
-      throw new BadRequestException(
-        'This feature requires a valid enterprise license.',
-      );
-    }
-
-    const pdfImportService = this.moduleRef.get(
-      PdfImportModule.PdfImportService,
-      { strict: false },
-    );
-
-    const html = await pdfImportService.convertPdfToHtml(
-      fileBuffer,
-      workspaceId,
-      spaceId,
-      pageId,
-      userId,
-    );
-
-    return this.processHTML(html);
+    return prosemirrorState;
   }
 
   async createYdoc(prosemirrorJson: any): Promise<Buffer | null> {
