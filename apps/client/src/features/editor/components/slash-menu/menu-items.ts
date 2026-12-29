@@ -19,6 +19,7 @@ import {
   IconMusic,
   IconPaperclip,
   IconFileTypePdf,
+  IconFileTypePpt,
   IconPhoto,
   IconTable,
   IconTypography,
@@ -50,6 +51,7 @@ import { uploadVideoAction } from "@/features/editor/components/video/upload-vid
 import { uploadAudioAction } from "@/features/editor/components/audio/upload-audio-action.tsx";
 import { uploadAttachmentAction } from "@/features/editor/components/attachment/upload-attachment-action.tsx";
 import { uploadPdfAction } from "@/features/editor/components/pdf/upload-pdf-action.tsx";
+import { uploadPptxAction } from "@/features/editor/components/pdf/upload-pptx-action.ts";
 import IconExcalidraw from "@/components/icons/icon-excalidraw";
 import IconMermaid from "@/components/icons/icon-mermaid";
 import IconDrawio from "@/components/icons/icon-drawio";
@@ -364,6 +366,36 @@ const CommandGroups: SlashMenuGroupedItemsType = {
               const pos = editor.view.state.selection.from;
 
               uploadPdfAction(file, editor, pos, uploadTarget);
+            }
+          }
+
+          input.remove();
+        };
+        input.click();
+      },
+    },
+    {
+      title: "Embed PowerPoint",
+      description: "Upload slides and embed them as a PDF.",
+      searchTerms: ["powerpoint", "pptx", "slides", "presentation", "embed"],
+      icon: IconFileTypePpt,
+      command: ({ editor, range }) => {
+        editor.chain().focus().deleteRange(range).run();
+
+        const uploadTarget = getEditorUploadTarget(editor);
+        if (!uploadTarget) return;
+
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = ".pptx";
+        input.style.display = "none";
+        document.body.appendChild(input);
+        input.onchange = async () => {
+          if (input.files?.length) {
+            for (const file of input.files) {
+              const pos = editor.view.state.selection.from;
+
+              uploadPptxAction(file, editor, pos, uploadTarget);
             }
           }
 

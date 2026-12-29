@@ -203,6 +203,18 @@ export async function getAttachmentInfo(
   return req.data;
 }
 
+export async function convertToPdf(file: File): Promise<Blob> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  return (await api.post("/files/convert-to-pdf", formData, {
+    headers: {
+      "Content-Type": "multipart/form-data",
+    },
+    responseType: "blob",
+  })) as unknown as Blob;
+}
+
 export async function uploadFile(
   file: File,
   uploadTarget: UploadTarget,
