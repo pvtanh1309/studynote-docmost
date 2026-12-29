@@ -13,6 +13,7 @@ import {
   IconFileCode,
   IconFileTypeDocx,
   IconFileTypePdf,
+  IconFileTypePpt,
   IconFileTypeZip,
   IconMarkdown,
   IconX,
@@ -92,13 +93,12 @@ function ImportFormatSelection({ spaceId, onClose }: ImportFormatSelection) {
   const htmlFileRef = useRef<() => void>(null);
   const docxFileRef = useRef<() => void>(null);
   const pdfFileRef = useRef<() => void>(null);
+  const pptxFileRef = useRef<() => void>(null);
   const notionFileRef = useRef<() => void>(null);
   const confluenceFileRef = useRef<() => void>(null);
   const zipFileRef = useRef<() => void>(null);
 
   const canUseConfluence = useHasFeature(Feature.CONFLUENCE_IMPORT);
-  const canUseDocx = useHasFeature(Feature.DOCX_IMPORT);
-  const canUsePdf = useHasFeature(Feature.PDF_IMPORT);
   const upgradeLabel = useUpgradeLabel();
 
   const handleZipUpload = async (selectedFile: File, source: string) => {
@@ -278,6 +278,7 @@ function ImportFormatSelection({ spaceId, onClose }: ImportFormatSelection) {
 
     const pages: IPage[] = [];
     let pageCount = 0;
+    let errorMessage: string | undefined;
 
     for (const file of selectedFiles) {
       try {
@@ -286,6 +287,7 @@ function ImportFormatSelection({ spaceId, onClose }: ImportFormatSelection) {
         pageCount += 1;
       } catch (err) {
         console.log("Failed to import page", err);
+        errorMessage = err?.response?.data?.message;
       }
     }
 
@@ -302,6 +304,7 @@ function ImportFormatSelection({ spaceId, onClose }: ImportFormatSelection) {
       if (htmlFileRef.current) htmlFileRef.current();
       if (docxFileRef.current) docxFileRef.current();
       if (pdfFileRef.current) pdfFileRef.current();
+      if (pptxFileRef.current) pptxFileRef.current();
 
       const pageCountText =
         pageCount === 1 ? `1 ${t("page")}` : `${pageCount} ${t("pages")}`;
@@ -320,7 +323,7 @@ function ImportFormatSelection({ spaceId, onClose }: ImportFormatSelection) {
         id: alert,
         color: "red",
         title: t("Failed to import pages"),
-        message: t("Unable to import pages. Please try again."),
+        message: t(errorMessage ?? "Unable to import pages. Please try again."),
         icon: <IconX size={18} />,
         loading: false,
       });
@@ -383,20 +386,14 @@ function ImportFormatSelection({ spaceId, onClose }: ImportFormatSelection) {
           }}
         >
           {(props) => (
-            <Tooltip
-              label={upgradeLabel}
-              disabled={canUseDocx}
+            <Button
+              justify="start"
+              variant="default"
+              leftSection={<IconFileTypeDocx size={18} />}
+              {...props}
             >
-              <Button
-                disabled={!canUseDocx}
-                justify="start"
-                variant="default"
-                leftSection={<IconFileTypeDocx size={18} />}
-                {...props}
-              >
-                Word (DOCX)
-              </Button>
-            </Tooltip>
+              Word (DOCX)
+            </Button>
           )}
         </FileButton>
 
@@ -410,20 +407,37 @@ function ImportFormatSelection({ spaceId, onClose }: ImportFormatSelection) {
           }}
         >
           {(props) => (
-            <Tooltip
-              label={upgradeLabel}
-              disabled={canUsePdf}
+            <Button
+              justify="start"
+              variant="default"
+              leftSection={<IconFileTypePdf size={18} />}
+              {...props}
             >
-              <Button
-                disabled={!canUsePdf}
-                justify="start"
-                variant="default"
-                leftSection={<IconFileTypePdf size={18} />}
-                {...props}
-              >
-                PDF
-              </Button>
-            </Tooltip>
+              PDF
+            </Button>
+          )}
+        </FileButton>
+
+        <FileButton
+          onChange={handleFileUpload}
+          accept=".pptx"
+          multiple
+          resetRef={pptxFileRef}
+          inputProps={{
+            "aria-label": t("Choose {{format}} file", {
+              format: "PowerPoint (PPTX)",
+            }),
+          }}
+        >
+          {(props) => (
+            <Button
+              justify="start"
+              variant="default"
+              leftSection={<IconFileTypePpt size={18} />}
+              {...props}
+            >
+              PowerPoint (PPTX)
+            </Button>
           )}
         </FileButton>
 
