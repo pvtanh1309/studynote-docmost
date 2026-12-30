@@ -58,6 +58,7 @@ import { Node as PMNode } from '@tiptap/pm/model';
 import type { JSONContent } from '@tiptap/core';
 import { StorageService } from '../../../integrations/storage/storage.service';
 import { InjectQueue } from '@nestjs/bullmq';
+import { isSearchableFile } from '../../attachment/attachment-text';
 import { Queue } from 'bullmq';
 import { QueueJob, QueueName } from '../../../integrations/queue/constants';
 import { EventName } from '../../../common/events/event.contants';
@@ -1299,12 +1300,23 @@ export class PageService {
                 fileSize: attachment.fileSize,
                 mimeType: attachment.mimeType,
                 fileExt: attachment.fileExt,
+                textContent: attachment.textContent,
+                tsv: attachment.tsv,
+                indexedAt: attachment.indexedAt,
                 creatorId: authUser.id,
                 workspaceId: attachment.workspaceId,
                 pageId: newPageId,
                 spaceId: spaceId,
               })
               .execute();
+
+            if (!attachment.indexedAt && isSearchableFile(attachment.fileExt)) {
+              await this.attachmentQueue.add(
+                QueueJob.ATTACHMENT_INDEX_CONTENT,
+                { attachmentId: newAttachmentId },
+                { attempts: 2, backoff: { type: 'exponential', delay: 10000 } },
+              );
+            }
           } catch (err) {
             this.logger.error(
               `Duplicate page: failed to copy attachment ${attachment.id}`,

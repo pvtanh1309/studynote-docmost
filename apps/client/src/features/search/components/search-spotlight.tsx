@@ -25,7 +25,6 @@ export function SearchSpotlight({ spaceId }: SearchSpotlightProps) {
   const workspace = useAtomValue(workspaceAtom);
   const { t } = useTranslation();
   const hasAiFeature = useHasFeature(Feature.AI);
-  const hasAttachmentIndexing = useHasFeature(Feature.ATTACHMENT_INDEXING);
   const [query, setQuery] = useState("");
   const [debouncedSearchQuery] = useDebouncedValue(query, 300);
   const [filters, setFilters] = useState<{
@@ -127,8 +126,7 @@ export function SearchSpotlight({ spaceId }: SearchSpotlightProps) {
   const isQuerySettled = query === debouncedSearchQuery;
 
   // Determine result type for rendering
-  const isAttachmentSearch =
-    filters.contentType === "attachment" && hasAttachmentIndexing;
+  const isAttachmentSearch = filters.contentType === "attachment";
 
   const resultItems = (searchResults || []).map((result) => (
     <SearchResultItem

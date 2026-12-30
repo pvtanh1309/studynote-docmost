@@ -39,6 +39,7 @@ const READ_ROUTES = [
   'POST /public-spaces',
   'POST /public-spaces/for-space',
   'POST /search',
+  'POST /search-attachments',
   'POST /search/suggest',
   'POST /shares',
   'POST /shares/for-page',

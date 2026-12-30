@@ -92,7 +92,8 @@ export function SearchResultItem({
               align="flex-start"
             >
               <Text size="xs" opacity={0.6} miw={0}>
-                {attachmentResult.space.name} • {attachmentResult.page.title}
+                {attachmentResult.space.name} •{" "}
+                {attachmentResult.page.title || t("Untitled")}
               </Text>
               {showSpace && attachmentResult.space.archivedAt && (
                 <Tag style={{ flexShrink: 0 }}>{t("Archived")}</Tag>

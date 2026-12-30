@@ -4,6 +4,7 @@ import { InjectKysely } from 'nestjs-kysely';
 import { KyselyDB } from '@docmost/db/types/kysely.types';
 import { cleanUrlString } from '../utils/file.utils';
 import { StorageService } from '../../storage/storage.service';
+import { isSearchableFile } from '../../../core/attachment/attachment-text';
 import { createReadStream } from 'node:fs';
 import { promises as fs } from 'fs';
 import { Readable } from 'stream';
@@ -951,9 +952,7 @@ export class ImportAttachmentService {
           })
           .execute();
 
-        // Queue PDF and DOCX files for indexing
-        const supportedExtensions = ['.pdf', '.docx'];
-        if (supportedExtensions.includes(ext.toLowerCase())) {
+        if (isSearchableFile(ext)) {
           try {
             await this.attachmentQueue.add(
               QueueJob.ATTACHMENT_INDEX_CONTENT,

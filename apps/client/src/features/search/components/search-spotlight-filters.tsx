@@ -57,7 +57,6 @@ export function SearchSpotlightFilters({
 }: SearchSpotlightFiltersProps) {
   const { t } = useTranslation();
   const theme = useMantineTheme();
-  const hasAttachmentIndexing = useHasFeature(Feature.ATTACHMENT_INDEXING);
   const hasPageVerification = useHasFeature(Feature.PAGE_VERIFICATION);
   const upgradeLabel = useUpgradeLabel();
   const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(
@@ -93,11 +92,7 @@ export function SearchSpotlightFilters({
 
   const contentTypeOptions = [
     { value: "page", label: t("Pages") },
-    {
-      value: "attachment",
-      label: t("Attachments"),
-      disabled: !hasAttachmentIndexing,
-    },
+    { value: "attachment", label: t("Attachments") },
   ];
 
   useEffect(() => {
@@ -273,21 +268,17 @@ export function SearchSpotlightFilters({
               component={RadioMenuItem}
               aria-checked={contentType === option.value}
               onClick={() =>
-                !option.disabled &&
                 contentType !== option.value &&
                 handleChangeContentType(option.value)
               }
-              disabled={
-                option.disabled || (isAiMode && option.value === "attachment")
-              }
+              disabled={isAiMode && option.value === "attachment"}
               rightSection={contentType === option.value ? <OptionCheck /> : null}
             >
               <div>
                 <Text size="sm" fw={contentType === option.value ? 500 : undefined}>
                   {option.label}
                 </Text>
-                {option.disabled && <UpgradeBadge mt={4} />}
-                {!option.disabled && isAiMode && option.value === "attachment" && (
+                {isAiMode && option.value === "attachment" && (
                   <Text size="xs" mt={4}>
                     {t("AI Answers not available for attachments")}
                   </Text>
