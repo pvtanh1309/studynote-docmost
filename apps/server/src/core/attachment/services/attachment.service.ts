@@ -16,6 +16,7 @@ import {
   prepareFile,
   validateFileType,
 } from '../attachment.utils';
+import { isSearchableFile } from '../attachment-text';
 import { v4 as uuid4, v5 as uuid5, v7 as uuid7 } from 'uuid';
 import { AttachmentRepo } from '@docmost/db/repos/attachment/attachment.repo';
 import {
@@ -211,11 +212,7 @@ export class AttachmentService {
         });
       }
 
-      // Only index PDF, DOCX and TXT files
-      if (
-        !templateId &&
-        ['.pdf', '.docx', '.txt'].includes(attachment.fileExt.toLowerCase())
-      ) {
+      if (!templateId && isSearchableFile(attachment.fileExt)) {
         await this.queueIndexContent(attachmentId);
       }
     } catch (err) {
@@ -486,7 +483,7 @@ export class AttachmentService {
           spaceId: page.spaceId,
         });
 
-        if (['.pdf', '.docx', '.txt'].includes(source.fileExt.toLowerCase())) {
+        if (isSearchableFile(source.fileExt)) {
           await this.queueIndexContent(newId);
         }
       } catch (err) {

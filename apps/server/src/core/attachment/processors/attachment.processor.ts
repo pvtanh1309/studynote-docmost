@@ -2,6 +2,7 @@ import { Logger, OnModuleDestroy } from '@nestjs/common';
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { AttachmentService } from '../services/attachment.service';
+import { AttachmentIndexService } from '../services/attachment-index.service';
 import { QueueJob, QueueName } from 'src/integrations/queue/constants';
 import { ModuleRef } from '@nestjs/core';
 
@@ -10,6 +11,7 @@ export class AttachmentProcessor extends WorkerHost implements OnModuleDestroy {
   private readonly logger = new Logger(AttachmentProcessor.name);
   constructor(
     private readonly attachmentService: AttachmentService,
+    private readonly attachmentIndexService: AttachmentIndexService,
     private moduleRef: ModuleRef,
   ) {
     super();
@@ -41,10 +43,12 @@ export class AttachmentProcessor extends WorkerHost implements OnModuleDestroy {
           job.data.templateId,
         );
       }
-      if (
-        job.name === QueueJob.ATTACHMENT_INDEX_CONTENT ||
-        job.name === QueueJob.ATTACHMENT_INDEXING
-      ) {
+      if (job.name === QueueJob.ATTACHMENT_INDEX_CONTENT) {
+        await this.attachmentIndexService.indexAttachment(
+          job.data.attachmentId,
+        );
+      }
+      if (job.name === QueueJob.ATTACHMENT_INDEXING) {
         let AttachmentEeModule: any;
         try {
           // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -60,13 +64,7 @@ export class AttachmentProcessor extends WorkerHost implements OnModuleDestroy {
           { strict: false },
         );
 
-        if (job.name === QueueJob.ATTACHMENT_INDEX_CONTENT) {
-          await attachmentEeService.indexAttachment(job.data.attachmentId);
-        } else if (job.name === QueueJob.ATTACHMENT_INDEXING) {
-          await attachmentEeService.indexAttachments(
-            job.data.workspaceId,
-          );
-        }
+        await attachmentEeService.indexAttachments(job.data.workspaceId);
       }
     } catch (err) {
       throw err;

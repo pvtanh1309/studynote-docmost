@@ -213,8 +213,10 @@ export async function pptxToHtml(buffer: Buffer): Promise<ImportedDocument> {
   );
   if (slides.length === 0) throw new Error('Presentation has no slides');
 
-  const html = slides
-    .map(({ attribs }) => slideTargets.get(attribs['r:id'])?.target)
+  const slideNames = new Set(
+    slides.map(({ attribs }) => slideTargets.get(attribs['r:id'])?.target),
+  );
+  const html = [...slideNames]
     .filter((name): name is string => !!name)
     .map(renderSlide)
     .filter(Boolean)

@@ -89,6 +89,10 @@ export class EnvironmentService {
     return this.getConfigValue('GOTENBERG_URL');
   }
 
+  getStudyAiUrl(): string | undefined {
+    return this.getConfigValue('STUDY_AI_URL');
+  }
+
   getStorageDriver(): string {
     return this.getConfigValue('STORAGE_DRIVER', 'local');
   }

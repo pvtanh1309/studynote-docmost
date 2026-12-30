@@ -50,7 +50,7 @@ function makeAttachmentRow(
     fileName,
     fileSize: 10,
     mimeType: 'application/octet-stream',
-    fileExt: '.bin',
+    fileExt: fileName.slice(fileName.lastIndexOf('.')),
     creatorId: USER_ID,
     workspaceId: WORKSPACE_ID,
     pageId,
@@ -141,6 +141,7 @@ function makeService(pageContent: any = content, extraRows: any[] = []) {
     insertReferencesForPages: jest.fn(async () => undefined),
   };
   const storageService = { copy: jest.fn(async () => undefined) };
+  const attachmentQueue = { add: jest.fn() };
   const eventEmitter = { emit: jest.fn() };
   const htmlBlockRepo = {
     findByIds: jest.fn().mockResolvedValue([]),
@@ -154,7 +155,7 @@ function makeService(pageContent: any = content, extraRows: any[] = []) {
     {} as any,
     db as any,
     storageService as any,
-    {} as any,
+    attachmentQueue as any,
     {} as any,
     {} as any,
     eventEmitter as any,
@@ -176,6 +177,7 @@ function makeService(pageContent: any = content, extraRows: any[] = []) {
     page,
     inserted,
     storageService,
+    attachmentQueue,
     pageRepo,
     pagePermissionRepo,
     htmlBlockRepo,
@@ -186,6 +188,17 @@ function makeService(pageContent: any = content, extraRows: any[] = []) {
 }
 
 describe('PageService.duplicatePage', () => {
+  it('indexes a copied document whose source is not indexed yet', async () => {
+    const { service, page, attachmentQueue } = makeService();
+
+    await service.duplicatePage(page, undefined, user);
+
+    expect(attachmentQueue.add).toHaveBeenCalledTimes(1);
+    const [name, { attachmentId }] = attachmentQueue.add.mock.calls[0];
+    expect(name).toBe('attachment-index-content');
+    expect(attachmentId).not.toBe(FILE_ID);
+  });
+
   it('copies the metadata of the permitted pages in the transaction creating the copies', async () => {
     const { service, page, inserted, pageRepo, pagePermissionRepo, trx, setIsolationLevel } = makeService();
     const privateChild = { ...page, id: OUTSIDE_PAGE_ID, parentPageId: page.id };
