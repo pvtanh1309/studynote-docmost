@@ -2848,5 +2848,12 @@
   "{{app}} folder: {{name}}": "{{app}} folder: {{name}}",
   "Video: {{name}}": "Video: {{name}}",
   "Audio: {{name}}": "Audio: {{name}}",
-  "PDF: {{name}}": "PDF: {{name}}"
+  "PDF: {{name}}": "PDF: {{name}}",
+  "Ask a question about your notes and attached files. Answers link to their sources.": "Ask a question about your notes and attached files. Answers link to their sources.",
+  "Reading your notes...": "Reading your notes...",
+  "Your question": "Your question",
+  "Ask about this page or all your notes": "Ask about this page or all your notes",
+  "Ask about your notes": "Ask about your notes",
+  "No notes or files match this question.": "No notes or files match this question.",
+  "The AI service could not answer": "The AI service could not answer"
 }
