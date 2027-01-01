@@ -1,7 +1,13 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { AskAiController } from './ask-ai.controller';
 import { AskAiService } from './ask-ai.service';
-import { StudyAiClient } from './study-ai.client';
+import { AiConnection, StudyAiClient } from './study-ai.client';
+
+const connection: AiConnection = {
+  provider: 'claude-cli',
+  model: null,
+  apiKey: null,
+};
 
 const user = { id: 'u1', workspaceId: 'w1', role: 'owner' } as any;
 const page = (id: string, extra = {}) => ({
@@ -72,6 +78,7 @@ function build(opts: {
       },
     } as any,
     studyAi as any,
+    { getConnection: async () => connection } as any,
   );
   const sentIds = () => studyAi.getAnswer.mock.calls[0][2];
   return { service, studyAi, search, attachments, sentIds };
@@ -186,11 +193,21 @@ describe('AskAiService', () => {
 describe('AskAiController', () => {
   it.each(['admin', 'member'])('refuses the %s role', async (role) => {
     const ask = jest.fn();
-    const controller = new AskAiController({ ask } as any);
+    const settings = { getSettings: jest.fn(), update: jest.fn() };
+    const controller = new AskAiController({ ask } as any, settings as any);
     await expect(
       controller.ask({ question: 'q' }, { ...user, role }),
     ).rejects.toThrow(ForbiddenException);
     expect(ask).not.toHaveBeenCalled();
+
+    await expect(controller.getSettings({ ...user, role })).rejects.toThrow(
+      ForbiddenException,
+    );
+    await expect(
+      controller.updateSettings({ provider: 'claude-cli' }, { ...user, role }),
+    ).rejects.toThrow(ForbiddenException);
+    expect(settings.getSettings).not.toHaveBeenCalled();
+    expect(settings.update).not.toHaveBeenCalled();
   });
 });
 
@@ -206,7 +223,7 @@ describe('StudyAiClient', () => {
 
   it('calls study-ai', async () => {
     fetchMock.mockResolvedValue(Response.json({ queries: ['cap'] }));
-    await expect(client('http://ai:8100/').getQueries('q', [])).resolves.toEqual(
+    await expect(client('http://ai:8100/').getQueries('q', [], connection)).resolves.toEqual(
       ['cap'],
     );
     expect(fetchMock.mock.calls[0][0]).toBe('http://ai:8100/v1/queries');
@@ -214,14 +231,35 @@ describe('StudyAiClient', () => {
 
   it('replaces half an emoji', async () => {
     fetchMock.mockResolvedValue(Response.json({ queries: [] }));
-    await client('http://ai').getQueries('ok 😀 \ud83d', []);
+    await client('http://ai').getQueries('ok 😀 \ud83d', [], connection);
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).question).toBe(
       'ok 😀 \ufffd',
     );
   });
 
+  it('sends the key in a header and never in the body', async () => {
+    fetchMock.mockResolvedValue(Response.json({ queries: [] }));
+    await client('http://ai').getQueries('q', [], {
+      provider: 'anthropic-api',
+      model: 'claude-opus-5-6',
+      apiKey: 'test-key',
+    });
+    const { headers, body } = fetchMock.mock.calls[0][1];
+    expect(headers).toMatchObject({
+      'X-AI-Provider': 'anthropic-api',
+      'X-AI-Model': 'claude-opus-5-6',
+      'X-AI-Key': 'test-key',
+    });
+    expect(body).not.toContain('test-key');
+  });
+
+  it('accepts the empty reply of a check', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    await expect(client('http://ai').check(connection)).resolves.toBeUndefined();
+  });
+
   it('reports a missing URL', async () => {
-    await expect(client().getQueries('q', [])).rejects.toMatchObject({
+    await expect(client().getQueries('q', [], connection)).rejects.toMatchObject({
       status: 503,
       message: 'Ask AI is not configured',
     });
@@ -232,7 +270,7 @@ describe('StudyAiClient', () => {
     [422, 'Bad field', 502, 'The AI service could not answer'],
   ])('maps status %i', async (status, detail, expected, message) => {
     fetchMock.mockResolvedValue(Response.json({ detail }, { status }));
-    await expect(client('http://ai').getQueries('q', [])).rejects.toMatchObject({
+    await expect(client('http://ai').getQueries('q', [], connection)).rejects.toMatchObject({
       status: expected,
       message,
     });
@@ -240,7 +278,7 @@ describe('StudyAiClient', () => {
 
   it('reports that study-ai is not running', async () => {
     fetchMock.mockRejectedValue(new Error('ECONNREFUSED'));
-    await expect(client('http://ai').getQueries('q', [])).rejects.toMatchObject({
+    await expect(client('http://ai').getQueries('q', [], connection)).rejects.toMatchObject({
       status: 503,
       message: 'The AI service is not running',
     });

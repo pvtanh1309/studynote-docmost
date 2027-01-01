@@ -1,15 +1,23 @@
 import { MantineProvider } from "@mantine/core";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { askAi } from "@/features/ask-ai/services/ask-ai-service.ts";
+import {
+  askAi,
+  type AskAiSettings,
+  getAskAiSettings,
+  updateAskAiSettings,
+} from "@/features/ask-ai/services/ask-ai-service.ts";
 import { AskAi } from "./ask-ai";
 
 const role = vi.hoisted(() => ({ isOwner: true }));
 vi.mock("@/hooks/use-user-role.tsx", () => ({ default: () => role }));
 vi.mock("@/features/ask-ai/services/ask-ai-service.ts", () => ({
   askAi: vi.fn(),
+  getAskAiSettings: vi.fn(),
+  updateAskAiSettings: vi.fn(),
 }));
 
 const askAiMock = vi.mocked(askAi);
@@ -22,14 +30,40 @@ const source = {
   spaceSlug: "general",
 };
 
+const settings: AskAiSettings = {
+  provider: "claude-cli",
+  model: null,
+  hasApiKey: false,
+  providers: [
+    {
+      id: "claude-cli",
+      available: true,
+      defaultModel: "sonnet",
+      models: [
+        { id: "sonnet", name: "Claude Sonnet" },
+        { id: "opus", name: "Claude Opus" },
+      ],
+    },
+    { id: "codex-cli", available: false, defaultModel: null, models: [] },
+    {
+      id: "anthropic-api",
+      available: true,
+      defaultModel: "claude-sonnet-5-6",
+      models: [{ id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6" }],
+    },
+  ],
+};
+
 const open = (path = "/home") => {
   render(
     <Provider store={createStore()}>
-      <MantineProvider env="test">
-        <MemoryRouter initialEntries={[path]}>
-          <AskAi />
-        </MemoryRouter>
-      </MantineProvider>
+      <QueryClientProvider client={new QueryClient()}>
+        <MantineProvider env="test">
+          <MemoryRouter initialEntries={[path]}>
+            <AskAi />
+          </MemoryRouter>
+        </MantineProvider>
+      </QueryClientProvider>
     </Provider>,
   );
   fireEvent.click(screen.getAllByRole("button", { name: "Ask AI" })[0]);
@@ -45,6 +79,7 @@ describe("AskAi", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     role.isOwner = true;
+    vi.mocked(getAskAiSettings).mockResolvedValue(settings);
     // jsdom lacks the browser APIs that Mantine reads
     vi.stubGlobal("matchMedia", () => ({
       matches: false,
@@ -141,12 +176,67 @@ describe("AskAi", () => {
   it("is hidden from everyone but the owner", () => {
     role.isOwner = false;
     render(
-      <MantineProvider env="test">
-        <MemoryRouter>
-          <AskAi />
-        </MemoryRouter>
-      </MantineProvider>,
+      <QueryClientProvider client={new QueryClient()}>
+        <MantineProvider env="test">
+          <MemoryRouter>
+            <AskAi />
+          </MemoryRouter>
+        </MantineProvider>
+      </QueryClientProvider>,
     );
     expect(screen.queryByRole("button")).toBeNull();
+    expect(getAskAiSettings).not.toHaveBeenCalled();
+  });
+
+  const openSettings = async () => {
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: /Claude Code/ }));
+    return screen.findByRole("dialog", { name: "AI model" });
+  };
+
+  it("saves an API key and shows the model it uses now", async () => {
+    vi.mocked(updateAskAiSettings).mockResolvedValue({
+      ...settings,
+      provider: "anthropic-api",
+      hasApiKey: true,
+    });
+    await openSettings();
+    fireEvent.click(screen.getByRole("radio", { name: "API key" }));
+    fireEvent.change(screen.getByLabelText(/Claude API key/), {
+      target: { value: " test-key " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await screen.findByRole("button", { name: "Claude API · Claude Sonnet 5.6" });
+    expect(vi.mocked(updateAskAiSettings).mock.calls[0][0]).toEqual({
+      provider: "anthropic-api",
+      model: null,
+      apiKey: "test-key",
+    });
+  });
+
+  it("shows why a key was refused and keeps the form open", async () => {
+    vi.mocked(updateAskAiSettings).mockRejectedValue({
+      response: { data: { message: "The Claude API key is not valid." } },
+    });
+    await openSettings();
+    fireEvent.click(screen.getByRole("radio", { name: "API key" }));
+    fireEvent.change(screen.getByLabelText(/Claude API key/), {
+      target: { value: "wrong" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await screen.findByText("The Claude API key is not valid.");
+    expect(screen.getByRole("dialog", { name: "AI model" })).toBeTruthy();
+  });
+
+  it("keeps the chat open when Escape closes the settings", async () => {
+    const dialog = await openSettings();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "AI model" })).toBeNull(),
+    );
+    expect(screen.getByRole("dialog", { name: "Ask AI" })).toBeTruthy();
   });
 });

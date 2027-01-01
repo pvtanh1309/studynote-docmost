@@ -2855,5 +2855,17 @@
   "Ask about this page or all your notes": "Ask about this page or all your notes",
   "Ask about your notes": "Ask about your notes",
   "No notes or files match this question.": "No notes or files match this question.",
-  "The AI service could not answer": "The AI service could not answer"
+  "The AI service could not answer": "The AI service could not answer",
+  "AI model": "AI model",
+  "Connection": "Connection",
+  "Billed per use by Anthropic": "Billed per use by Anthropic",
+  "Claude Code or Codex on this computer": "Claude Code or Codex on this computer",
+  "Uses the subscription you are signed in with": "Uses the subscription you are signed in with",
+  "Claude API key": "Claude API key",
+  "Saved. Enter a new key to replace it": "Saved. Enter a new key to replace it",
+  "Program": "Program",
+  "This program is not installed or not signed in on the computer that runs study-ai.": "This program is not installed or not signed in on the computer that runs study-ai.",
+  "Model": "Model",
+  "Your question and the matching parts of your notes are sent to {{company}}.": "Your question and the matching parts of your notes are sent to {{company}}.",
+  "Remove the saved API key": "Remove the saved API key"
 }

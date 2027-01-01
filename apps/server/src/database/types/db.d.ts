@@ -762,6 +762,14 @@ export interface Templates {
   deletedAt: Timestamp | null;
 }
 
+export interface AskAiSettings {
+  workspaceId: string;
+  provider: string;
+  model: string | null;
+  encryptedApiKey: string | null;
+  updatedAt: Generated<Timestamp>;
+}
+
 export interface AiChats {
   id: Generated<string>;
   workspaceId: string;
@@ -889,6 +897,7 @@ export interface DB {
   aiChatMessages: AiChatMessages;
   announcements: Announcements;
   apiKeys: ApiKeys;
+  askAiSettings: AskAiSettings;
   attachments: Attachments;
   audit: Audit;
   authAccounts: AuthAccounts;

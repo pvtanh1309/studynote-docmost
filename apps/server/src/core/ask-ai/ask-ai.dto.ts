@@ -2,13 +2,16 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   ValidateNested,
 } from 'class-validator';
+import { AI_PROVIDERS, AiProvider } from './study-ai.client';
 
 export class AskAiMessageDto {
   @IsIn(['user', 'assistant'])
@@ -37,4 +40,24 @@ export class AskAiDto {
   @ValidateNested({ each: true })
   @Type(() => AskAiMessageDto)
   history?: AskAiMessageDto[];
+}
+
+export class UpdateAskAiSettingsDto {
+  @IsIn(AI_PROVIDERS)
+  provider: AiProvider;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/)
+  model?: string | null;
+
+  // left out to keep the saved key; it is sent on as a header, so no spaces or line breaks
+  @IsOptional()
+  @IsString()
+  @Matches(/^[\x21-\x7e]{1,500}$/, { message: 'This is not a valid API key' })
+  apiKey?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  removeApiKey?: boolean;
 }

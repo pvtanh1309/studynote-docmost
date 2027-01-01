@@ -14,6 +14,7 @@ import { SearchDTO } from '../search/dto/search.dto';
 import { SearchService } from '../search/search.service';
 import { AttachmentType } from '../attachment/attachment.constants';
 import { AskAiDto } from './ask-ai.dto';
+import { AskAiSettingsService } from './ask-ai-settings.service';
 import { getTerms, selectPassages } from './passages';
 import { StudyAiClient } from './study-ai.client';
 
@@ -47,14 +48,18 @@ export class AskAiService {
     private readonly pageRepo: PageRepo,
     private readonly pageAccessService: PageAccessService,
     private readonly studyAi: StudyAiClient,
+    private readonly settingsService: AskAiSettingsService,
   ) {}
 
   async ask(
     { question, pageId, history = [] }: AskAiDto,
     user: User,
   ): Promise<{ answer: string | null; sources: AskAiSource[] }> {
+    const connection = await this.settingsService.getConnection(
+      user.workspaceId,
+    );
     const [queries, openPage] = await Promise.all([
-      this.studyAi.getQueries(question, history),
+      this.studyAi.getQueries(question, history, connection),
       pageId ? this.getOpenPage(pageId, user) : null,
     ]);
     // a page may hold nothing but an embedded file
@@ -98,6 +103,7 @@ export class AskAiService {
         text,
         currently_open: isOpen,
       })),
+      connection,
     );
 
     const citedIds = new Set(

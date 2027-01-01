@@ -12,6 +12,16 @@ services:
       DATABASE_URL: 'postgresql://docmost:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/docmost'
       REDIS_URL: 'redis://redis:6379'
       GOTENBERG_URL: 'http://gotenberg:3000'
+      # Without a value these come from .env, and stay unset when it does not have them
+      MAIL_DRIVER:
+      MAIL_FROM_ADDRESS:
+      MAIL_FROM_NAME:
+      SMTP_HOST:
+      SMTP_PORT:
+      SMTP_USERNAME:
+      SMTP_PASSWORD:
+      SMTP_SECURE:
+      SMTP_IGNORETLS:
     ports:
       - "3000:3000"
     restart: unless-stopped
