@@ -33,7 +33,6 @@ function buildService() {
   const auditService = { log: jest.fn(), logWithContext: jest.fn() };
   const wsService = {
     emitToSpace: jest.fn(),
-    removeSpaceBaseSubscribersWithoutAccess: jest.fn(),
   };
   const collabAccessService = { recheckAccess: jest.fn() };
   const service = new SpaceService(
@@ -94,9 +93,6 @@ describe('SpaceService trash', () => {
     expect(collabAccessService.recheckAccess).toHaveBeenCalledWith({
       spaceIds: ['space-1'],
     });
-    expect(
-      wsService.removeSpaceBaseSubscribersWithoutAccess,
-    ).toHaveBeenCalledWith('space-1');
   });
 
   it('restores a trashed space and leaves its archive state alone', async () => {
@@ -238,9 +234,6 @@ describe('SpaceService trash', () => {
       order(wsService.emitToSpace),
     );
     expect(order(collabAccessService.recheckAccess)).toBeLessThan(
-      order(spaceRepo.deleteSpace),
-    );
-    expect(order(wsService.removeSpaceBaseSubscribersWithoutAccess)).toBeLessThan(
       order(spaceRepo.deleteSpace),
     );
   });

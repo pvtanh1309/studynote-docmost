@@ -118,7 +118,6 @@ function buildService(opts: {
     {} as any,
     db as any,
     {} as any,
-    {} as any,
     workspaceRepo as any,
     userRepo as any,
     htmlBlockRepo as any,

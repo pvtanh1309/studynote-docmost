@@ -44,7 +44,6 @@ describe('SearchController public-space-search gate', () => {
       {} as any,
       {} as any,
       {} as any,
-      {} as any,
     );
     return { controller, searchService, publicSpaceService, pageRepo };
   }
@@ -151,7 +150,6 @@ describe('SearchController share-search gate', () => {
       {} as any,
       shareService as any,
       shareRepo as any,
-      {} as any,
       {} as any,
     );
     const searchTypesense = jest

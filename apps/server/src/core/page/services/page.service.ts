@@ -920,7 +920,6 @@ export class PageService {
       [rootPage.spaceId, spaceId],
     );
     await this.wsService.invalidateSpaceRestrictionCache(spaceId);
-    await this.wsService.removeBaseSubscribersWithoutAccess([rootPage.id]);
 
     return result;
   }
@@ -1421,7 +1420,6 @@ export class PageService {
     if (move.mayLoseAccess) {
       await this.collabAccessService.recheckAccess({ pageIds: [movedPage.id] });
       this.wsService.notifyAccessChanged([], [movedPage.spaceId]);
-      await this.wsService.removeBaseSubscribersWithoutAccess([movedPage.id]);
     }
 
     return { updatedAt: move.updatedAt };

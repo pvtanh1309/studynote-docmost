@@ -44,7 +44,6 @@ function buildService() {
     storage as any,
     db as any,
     {} as any,
-    {} as any,
     { findById: async () => undefined } as any,
     { findById: async () => undefined } as any,
     {} as any,

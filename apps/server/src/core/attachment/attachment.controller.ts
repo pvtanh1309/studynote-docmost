@@ -22,7 +22,6 @@ import {
 import { DiagramDraftService } from './services/diagram-draft.service';
 import { AttachmentService } from './services/attachment.service';
 import { FastifyReply, FastifyRequest } from 'fastify';
-import { ModuleRef } from '@nestjs/core';
 import { FileInterceptor } from '../../common/interceptors/file.interceptor';
 import * as bytes from 'bytes';
 import { AuthUser } from '../../common/decorators/auth-user.decorator';
@@ -110,7 +109,6 @@ export class AttachmentController {
     @Inject(AUDIT_SERVICE) private readonly auditService: IAuditService,
     private readonly templateRepo: TemplateRepo,
     private readonly spaceMemberRepo: SpaceMemberRepo,
-    private readonly moduleRef: ModuleRef,
     private readonly spaceRepo: SpaceRepo,
     private readonly diagramDrafts: DiagramDraftService,
   ) {}
@@ -679,7 +677,7 @@ export class AttachmentController {
     }
 
     if (attachment.templateId) {
-      await this.findEditableTemplate(attachment.templateId, user, workspace);
+      await this.findEditableTemplate();
     } else {
       const page = await this.pageRepo.findById(attachment.pageId);
       if (!page) throw new NotFoundException('Page not found');
@@ -856,11 +854,7 @@ export class AttachmentController {
     let page: Page;
     let spaceId: string | null;
     if (templateId) {
-      const template = await this.findEditableTemplate(
-        templateId,
-        user,
-        workspace,
-      );
+      const template = await this.findEditableTemplate();
       spaceId = template.spaceId;
     } else {
       page = await this.pageRepo.findById(pageId);
@@ -916,31 +910,9 @@ export class AttachmentController {
     );
   }
 
-  private async findEditableTemplate(
-    templateId: string,
-    user: User,
-    workspace: Workspace,
-  ): Promise<Template> {
-    let TemplateAccessModule: any;
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      TemplateAccessModule = require('./../../ee/template/services/template-access.service');
-    } catch (err) {
-      this.logger.debug(
-        'Template module requested but EE module not bundled in this build',
-      );
-      throw new NotFoundException('Template not found');
-    }
-
-    const templateAccessService = this.moduleRef.get(
-      TemplateAccessModule.TemplateAccessService,
-      { strict: false },
-    );
-    return templateAccessService.findEditableTemplate(
-      templateId,
-      user,
-      workspace,
-    );
+  // Templates cannot be edited in this edition, so their files are read-only.
+  private async findEditableTemplate(): Promise<Template> {
+    throw new NotFoundException('Template not found');
   }
 
   private async canViewTemplateFile(

@@ -90,7 +90,6 @@ describe('ImportController uploads', () => {
       new StorageService(new LocalDriver({ storagePath: root })),
       db as any,
       fileTaskQueue as any,
-      {} as any,
       { findById: async () => undefined } as any,
       { findById: async () => undefined } as any,
       {} as any,

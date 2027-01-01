@@ -30,7 +30,6 @@ import { StorageService } from '../../storage/storage.service';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { QueueJob, QueueName } from '../../queue/constants';
-import { ModuleRef } from '@nestjs/core';
 import { loadImportHtml } from '../utils/import-dates';
 import { normalizeImportHtml } from '../utils/import-formatter';
 import { WorkspaceRepo } from '@docmost/db/repos/workspace/workspace.repo';
@@ -73,7 +72,6 @@ export class ImportService {
     @InjectKysely() private readonly db: KyselyDB,
     @InjectQueue(QueueName.FILE_TASK_QUEUE)
     private readonly fileTaskQueue: Queue,
-    private moduleRef: ModuleRef,
     private readonly workspaceRepo: WorkspaceRepo,
     private readonly userRepo: UserRepo,
     private readonly htmlBlockRepo: HtmlBlockRepo,

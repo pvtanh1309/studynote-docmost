@@ -85,7 +85,6 @@ async function buildService(
     {} as any,
     {} as any,
     {} as any,
-    {} as any,
     {
       findById: async () => ({
         id: WORKSPACE_ID,
@@ -112,7 +111,6 @@ async function buildService(
     { insertBacklink: jest.fn() } as any,
     db as any,
     { processAttachments: async ({ html }: { html: string }) => html } as any,
-    {} as any,
     { emit: jest.fn() } as any,
     { logBatchWithContext: jest.fn() } as any,
     htmlBlockRepo as any,
