@@ -18,8 +18,14 @@ import {
   ALL_NAMED_THROTTLERS_SKIPPED,
 } from '../../integrations/throttle/throttler-names';
 import { UserThrottlerGuard } from '../../integrations/throttle/user-throttler.guard';
-import { AskAiDto, UpdateAskAiSettingsDto } from './ask-ai.dto';
+import {
+  AskAiDto,
+  AskAiUsageDto,
+  RemoveAskAiKeyDto,
+  UpdateAskAiSettingsDto,
+} from './ask-ai.dto';
 import { AskAiSettingsService } from './ask-ai-settings.service';
+import { AskAiUsageService } from './ask-ai-usage.service';
 import { AskAiService } from './ask-ai.service';
 
 @Controller('ask-ai')
@@ -27,6 +33,7 @@ export class AskAiController {
   constructor(
     private readonly askAiService: AskAiService,
     private readonly settingsService: AskAiSettingsService,
+    private readonly usageService: AskAiUsageService,
   ) {}
 
   @RequireSessionAuth()
@@ -58,6 +65,24 @@ export class AskAiController {
   ) {
     this.assertOwner(user);
     return this.settingsService.update(dto, user.workspaceId);
+  }
+
+  @RequireSessionAuth()
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @Post('settings/remove-key')
+  async removeKey(@Body() dto: RemoveAskAiKeyDto, @AuthUser() user: User) {
+    this.assertOwner(user);
+    return this.settingsService.removeKey(dto.provider, user.workspaceId);
+  }
+
+  @RequireSessionAuth()
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @Post('usage')
+  async getUsage(@Body() dto: AskAiUsageDto, @AuthUser() user: User) {
+    this.assertOwner(user);
+    return this.usageService.getSummary(user.workspaceId, dto.since);
   }
 
   // study-ai runs on the owner's personal subscription or API key

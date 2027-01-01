@@ -13,6 +13,7 @@ import {
   Tooltip,
 } from "@mantine/core";
 import {
+  IconCoins,
   IconMessagePlus,
   IconSend,
   IconSettings,
@@ -36,6 +37,7 @@ type AskAiWindowProps = {
   onRetry: () => void;
   onNewChat: () => void;
   onOpenSettings: () => void;
+  onOpenUsage: () => void;
   onClose: () => void;
 };
 
@@ -49,6 +51,7 @@ export function AskAiWindow({
   onRetry,
   onNewChat,
   onOpenSettings,
+  onOpenUsage,
   onClose,
 }: AskAiWindowProps) {
   const { t } = useTranslation();
@@ -189,16 +192,26 @@ export function AskAiWindow({
               <IconSend size={18} />
             </ActionIcon>
           </Group>
-          <Button
-            variant="subtle"
-            color="gray"
-            size="compact-xs"
-            mt={6}
-            leftSection={<IconSettings size={14} />}
-            onClick={onOpenSettings}
-          >
-            {modelLabel ?? t("AI model")}
-          </Button>
+          <Group justify="space-between" gap="xs" mt={6}>
+            <Button
+              variant="subtle"
+              color="gray"
+              size="compact-xs"
+              leftSection={<IconSettings size={14} />}
+              onClick={onOpenSettings}
+            >
+              {modelLabel ?? t("AI model")}
+            </Button>
+            <Button
+              variant="subtle"
+              color="gray"
+              size="compact-xs"
+              leftSection={<IconCoins size={14} />}
+              onClick={onOpenUsage}
+            >
+              {t("Tokens and cost")}
+            </Button>
+          </Group>
         </div>
       </Paper>
     </Portal>

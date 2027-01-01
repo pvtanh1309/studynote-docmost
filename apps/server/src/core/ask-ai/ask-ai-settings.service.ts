@@ -13,12 +13,15 @@ import {
 import { UpdateAskAiSettingsDto } from './ask-ai.dto';
 import {
   AiConnection,
+  AiProvider,
   AiProviderInfo,
+  ApiKeyProvider,
   StudyAiClient,
+  usesApiKey,
 } from './study-ai.client';
 
 export type AskAiSettings = Omit<AiConnection, 'apiKey'> & {
-  hasApiKey: boolean;
+  savedKeys: AiProvider[];
   providers: AiProviderInfo[];
 };
 
@@ -32,82 +35,114 @@ export class AskAiSettingsService {
     private readonly studyAi: StudyAiClient,
   ) {}
 
-  /** What the settings window shows; the key itself never leaves the server. */
+  /** What the settings window shows; the keys themselves never leave the server. */
   async getSettings(workspaceId: string): Promise<AskAiSettings> {
-    const [row, providers] = await Promise.all([
-      this.find(workspaceId),
+    const [choice, keys, providers] = await Promise.all([
+      this.getChoice(workspaceId),
+      this.db
+        .selectFrom('askAiKeys')
+        .select('provider')
+        .where('workspaceId', '=', workspaceId)
+        .execute(),
       this.studyAi.getProviders(),
     ]);
     return {
-      provider: row?.provider ?? 'claude-cli',
-      model: row?.model ?? null,
-      hasApiKey: !!row?.encryptedApiKey,
+      ...choice,
+      savedKeys: keys.map(({ provider }) => provider as AiProvider),
       providers,
     };
   }
 
   async getConnection(workspaceId: string): Promise<AiConnection> {
-    const row = await this.find(workspaceId);
-    if (!row) return { provider: 'claude-cli', model: null, apiKey: null };
+    const choice = await this.getChoice(workspaceId);
     return {
-      provider: row.provider,
-      model: row.model,
-      // the CLIs have no use for the key, so they do not get it
-      apiKey:
-        row.provider === 'anthropic-api' && row.encryptedApiKey
-          ? this.decrypt(row.encryptedApiKey)
-          : null,
+      ...choice,
+      // only the chosen company gets its key
+      apiKey: usesApiKey(choice.provider)
+        ? await this.getKey(workspaceId, choice.provider)
+        : null,
     };
   }
 
   async update(
-    { provider, model = null, apiKey, removeApiKey }: UpdateAskAiSettingsDto,
+    { provider, model = null, apiKey: newKey }: UpdateAskAiSettingsDto,
     workspaceId: string,
   ): Promise<AskAiSettings> {
-    const usesKey = provider === 'anthropic-api';
-    if (usesKey && removeApiKey) {
-      throw new BadRequestException('Choose a CLI before removing the API key');
+    let apiKey: string | null = null;
+    if (usesApiKey(provider)) {
+      apiKey = newKey ?? (await this.getKey(workspaceId, provider));
+      if (!apiKey) throw new BadRequestException('Enter an API key');
     }
+    await this.studyAi.check({ provider, model, apiKey });
 
-    const saved = (await this.find(workspaceId))?.encryptedApiKey ?? null;
-    if (usesKey && !apiKey && !saved) {
-      throw new BadRequestException('Enter an API key');
-    }
-
-    await this.studyAi.check({
-      provider,
-      model,
-      apiKey: usesKey ? (apiKey ?? this.decrypt(saved)) : null,
+    await this.db.transaction().execute(async (trx) => {
+      if (newKey && usesApiKey(provider)) {
+        const encryptedApiKey = this.encryptionService.encrypt(
+          newKey,
+          EncryptionPurpose.ASK_AI_API_KEY,
+        );
+        await trx
+          .insertInto('askAiKeys')
+          .values({ workspaceId, provider, encryptedApiKey })
+          .onConflict((oc) =>
+            oc
+              .columns(['workspaceId', 'provider'])
+              .doUpdateSet({ encryptedApiKey }),
+          )
+          .execute();
+      }
+      const values = { provider, model, updatedAt: new Date() };
+      await trx
+        .insertInto('askAiSettings')
+        .values({ workspaceId, ...values })
+        .onConflict((oc) => oc.column('workspaceId').doUpdateSet(values))
+        .execute();
     });
+    return this.getSettings(workspaceId);
+  }
 
-    const values = {
-      provider,
-      model,
-      encryptedApiKey: removeApiKey
-        ? null
-        : usesKey && apiKey
-          ? this.encryptionService.encrypt(
-              apiKey,
-              EncryptionPurpose.ASK_AI_API_KEY,
-            )
-          : saved,
-      updatedAt: new Date(),
-    };
+  async removeKey(
+    provider: ApiKeyProvider,
+    workspaceId: string,
+  ): Promise<AskAiSettings> {
+    if ((await this.getChoice(workspaceId)).provider === provider) {
+      throw new BadRequestException(
+        'Choose another connection before removing this key',
+      );
+    }
     await this.db
-      .insertInto('askAiSettings')
-      .values({ workspaceId, ...values })
-      .onConflict((oc) => oc.column('workspaceId').doUpdateSet(values))
+      .deleteFrom('askAiKeys')
+      .where('workspaceId', '=', workspaceId)
+      .where('provider', '=', provider)
       .execute();
     return this.getSettings(workspaceId);
   }
 
-  private async find(workspaceId: string) {
+  private async getChoice(
+    workspaceId: string,
+  ): Promise<Omit<AiConnection, 'apiKey'>> {
     const row = await this.db
       .selectFrom('askAiSettings')
-      .select(['provider', 'model', 'encryptedApiKey'])
+      .select(['provider', 'model'])
       .where('workspaceId', '=', workspaceId)
       .executeTakeFirst();
-    return row && { ...row, provider: row.provider as AiConnection['provider'] };
+    return {
+      provider: (row?.provider as AiProvider) ?? 'claude-cli',
+      model: row?.model ?? null,
+    };
+  }
+
+  private async getKey(
+    workspaceId: string,
+    provider: ApiKeyProvider,
+  ): Promise<string | null> {
+    const row = await this.db
+      .selectFrom('askAiKeys')
+      .select('encryptedApiKey')
+      .where('workspaceId', '=', workspaceId)
+      .where('provider', '=', provider)
+      .executeTakeFirst();
+    return row ? this.decrypt(row.encryptedApiKey) : null;
   }
 
   private decrypt(encrypted: string): string {

@@ -18,6 +18,7 @@ import { getModelLabel } from "@/features/ask-ai/utils/model-label.ts";
 import useUserRole from "@/hooks/use-user-role.tsx";
 import { extractPageSlugId } from "@/lib";
 import { AskAiSettingsModal } from "./ask-ai-settings.tsx";
+import { AskAiUsageModal } from "./ask-ai-usage.tsx";
 import { AskAiWindow } from "./ask-ai-window.tsx";
 
 const HISTORY_LENGTH = 6;
@@ -33,6 +34,7 @@ export function AskAi({ className }: { className?: string }) {
   const opener = useRef<HTMLButtonElement>(null);
   const { messages, isPending, error } = chat;
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isUsageOpen, setIsUsageOpen] = useState(false);
   const { data: settings } = useAskAiSettingsQuery(isOpen && isOwner);
 
   // the server only answers the owner, whose login or API key it uses
@@ -67,7 +69,7 @@ export function AskAi({ className }: { className?: string }) {
       error: null,
     });
     try {
-      const { answer, sources } = await askAi({
+      const { answer, sources, usage } = await askAi({
         question,
         pageId,
         history: previous.slice(-HISTORY_LENGTH).map(({ role, content }) => ({
@@ -81,6 +83,7 @@ export function AskAi({ className }: { className?: string }) {
           role: "assistant",
           content: answer ?? t("No notes or files match this question."),
           sources,
+          usage,
         },
       );
     } catch (err) {
@@ -149,6 +152,7 @@ export function AskAi({ className }: { className?: string }) {
           onRetry={retry}
           onNewChat={() => setChat(createChat(chat.id + 1))}
           onOpenSettings={() => setIsSettingsOpen(true)}
+          onOpenUsage={() => setIsUsageOpen(true)}
           onClose={close}
         />
       )}
@@ -156,6 +160,10 @@ export function AskAi({ className }: { className?: string }) {
       <AskAiSettingsModal
         opened={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
+      />
+      <AskAiUsageModal
+        opened={isUsageOpen}
+        onClose={() => setIsUsageOpen(false)}
       />
     </>
   );

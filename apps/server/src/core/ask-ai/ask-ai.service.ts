@@ -15,8 +15,9 @@ import { SearchService } from '../search/search.service';
 import { AttachmentType } from '../attachment/attachment.constants';
 import { AskAiDto } from './ask-ai.dto';
 import { AskAiSettingsService } from './ask-ai-settings.service';
+import { AskAiUsageService } from './ask-ai-usage.service';
 import { getTerms, selectPassages } from './passages';
-import { StudyAiClient } from './study-ai.client';
+import { AiProvider, AiUsage, StudyAiClient } from './study-ai.client';
 
 const RESULTS_PER_QUERY = 5;
 const MAX_FOUND_SOURCES = 7;
@@ -37,6 +38,12 @@ export type AskAiSource = {
   spaceSlug: string;
 };
 
+export type AskAiUsage = {
+  provider: AiProvider;
+  tokens: number;
+  costUsd: number | null;
+};
+
 type Candidate = Omit<AskAiSource, 'id'> & { recordId: string };
 
 @Injectable()
@@ -49,17 +56,38 @@ export class AskAiService {
     private readonly pageAccessService: PageAccessService,
     private readonly studyAi: StudyAiClient,
     private readonly settingsService: AskAiSettingsService,
+    private readonly usageService: AskAiUsageService,
   ) {}
 
   async ask(
     { question, pageId, history = [] }: AskAiDto,
     user: User,
-  ): Promise<{ answer: string | null; sources: AskAiSource[] }> {
+  ): Promise<{
+    answer: string | null;
+    sources: AskAiSource[];
+    usage: AskAiUsage;
+  }> {
     const connection = await this.settingsService.getConnection(
       user.workspaceId,
     );
+    const { provider } = connection;
+    const usage: AskAiUsage = { provider, tokens: 0, costUsd: 0 };
+    const addUsage = async (call: AiUsage) => {
+      usage.tokens += call.inputTokens + call.outputTokens;
+      usage.costUsd =
+        usage.costUsd === null || call.costUsd === null
+          ? null
+          : usage.costUsd + call.costUsd;
+      await this.usageService.record(user.workspaceId, provider, call);
+    };
+
     const [queries, openPage] = await Promise.all([
-      this.studyAi.getQueries(question, history, connection),
+      this.studyAi
+        .getQueries(question, history, connection)
+        .then(async (result) => {
+          await addUsage(result.usage);
+          return result.queries;
+        }),
       pageId ? this.getOpenPage(pageId, user) : null,
     ]);
     // a page may hold nothing but an embedded file
@@ -89,9 +117,9 @@ export class AskAiService {
       })
       .filter(({ text }) => text)
       .map((source, index) => ({ ...source, id: index + 1 }));
-    if (sources.length === 0) return { answer: null, sources: [] };
+    if (sources.length === 0) return { answer: null, sources: [], usage };
 
-    const answer = await this.studyAi.getAnswer(
+    const { answer, usage: answerUsage } = await this.studyAi.getAnswer(
       question,
       history,
       sources.map(({ id, candidate, text, isOpen }) => ({
@@ -106,6 +134,8 @@ export class AskAiService {
       connection,
     );
 
+    await addUsage(answerUsage);
+
     const citedIds = new Set(
       [...answer.matchAll(CITATION)].flatMap(([, ids]) =>
         ids.split(',').map(Number),
@@ -119,6 +149,7 @@ export class AskAiService {
           id,
           ...source,
         })),
+      usage,
     };
   }
 
@@ -238,7 +269,9 @@ export class AskAiService {
     };
   }
 
-  private async getTexts(candidates: Candidate[]): Promise<Map<string, string>> {
+  private async getTexts(
+    candidates: Candidate[],
+  ): Promise<Map<string, string>> {
     const idsOf = (type: Candidate['type']) =>
       candidates.filter((c) => c.type === type).map((c) => c.recordId);
     const read = async (table: 'pages' | 'attachments', ids: string[]) =>

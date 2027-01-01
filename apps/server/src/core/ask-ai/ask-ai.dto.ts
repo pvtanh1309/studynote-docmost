@@ -2,8 +2,8 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
-  IsBoolean,
   IsIn,
+  IsISO8601,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -11,7 +11,12 @@ import {
   MaxLength,
   ValidateNested,
 } from 'class-validator';
-import { AI_PROVIDERS, AiProvider } from './study-ai.client';
+import {
+  AI_PROVIDERS,
+  AiProvider,
+  API_KEY_PROVIDERS,
+  ApiKeyProvider,
+} from './study-ai.client';
 
 export class AskAiMessageDto {
   @IsIn(['user', 'assistant'])
@@ -56,8 +61,16 @@ export class UpdateAskAiSettingsDto {
   @IsString()
   @Matches(/^[\x21-\x7e]{1,500}$/, { message: 'This is not a valid API key' })
   apiKey?: string;
+}
 
+export class RemoveAskAiKeyDto {
+  @IsIn(API_KEY_PROVIDERS)
+  provider: ApiKeyProvider;
+}
+
+export class AskAiUsageDto {
+  // left out for all time; the browser knows when the day of the user starts
   @IsOptional()
-  @IsBoolean()
-  removeApiKey?: boolean;
+  @IsISO8601({ strict: true })
+  since?: string;
 }

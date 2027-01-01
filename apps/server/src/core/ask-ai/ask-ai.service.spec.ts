@@ -1,12 +1,28 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { AskAiController } from './ask-ai.controller';
 import { AskAiService } from './ask-ai.service';
-import { AiConnection, StudyAiClient } from './study-ai.client';
+import { AskAiUsageService } from './ask-ai-usage.service';
+import { AiConnection, AiUsage, StudyAiClient } from './study-ai.client';
 
 const connection: AiConnection = {
   provider: 'claude-cli',
   model: null,
   apiKey: null,
+};
+
+const usageOf = (costUsd: number | null): AiUsage => ({
+  model: 'm',
+  inputTokens: 100,
+  cachedInputTokens: 40,
+  outputTokens: 10,
+  costUsd,
+});
+const usageResponse = {
+  model: 'm',
+  input_tokens: 100,
+  cached_input_tokens: 40,
+  output_tokens: 10,
+  cost_usd: 0.5,
 };
 
 const user = { id: 'u1', workspaceId: 'w1', role: 'owner' } as any;
@@ -34,6 +50,7 @@ function build(opts: {
   pageFiles?: any[];
   stems?: string[];
   answer?: string;
+  answerCost?: number | null;
 }) {
   const db = {
     selectNoFrom: () => ({
@@ -58,8 +75,14 @@ function build(opts: {
     },
   };
   const studyAi = {
-    getQueries: jest.fn().mockResolvedValue(['cap', 'redis']),
-    getAnswer: jest.fn().mockResolvedValue(opts.answer ?? 'Yes [1]'),
+    getQueries: jest.fn().mockResolvedValue({
+      queries: ['cap', 'redis'],
+      usage: usageOf(0.25),
+    }),
+    getAnswer: jest.fn().mockResolvedValue({
+      answer: opts.answer ?? 'Yes [1]',
+      usage: usageOf(opts.answerCost === undefined ? 0.5 : opts.answerCost),
+    }),
   };
   const search = {
     searchPage: jest.fn().mockResolvedValue({ items: opts.pages ?? [] }),
@@ -67,6 +90,7 @@ function build(opts: {
   const attachments = {
     search: jest.fn().mockResolvedValue({ items: opts.files ?? [] }),
   };
+  const record = jest.fn().mockResolvedValue(undefined);
   const service = new AskAiService(
     db as any,
     search as any,
@@ -79,9 +103,10 @@ function build(opts: {
     } as any,
     studyAi as any,
     { getConnection: async () => connection } as any,
+    { record } as any,
   );
   const sentIds = () => studyAi.getAnswer.mock.calls[0][2];
-  return { service, studyAi, search, attachments, sentIds };
+  return { service, studyAi, search, attachments, sentIds, record };
 }
 
 describe('AskAiService', () => {
@@ -105,6 +130,34 @@ describe('AskAiService', () => {
     expect(sentIds()).toHaveLength(3);
     expect(result.sources.map(({ id }) => id)).toEqual([1, 3]);
     expect(result.sources[0]).not.toHaveProperty('recordId');
+  });
+
+  it('adds up the tokens and records each call', async () => {
+    const { service, record } = build({ pages: [page('a')] });
+    const { usage } = await service.ask({ question: 'q' }, user);
+
+    expect(usage).toEqual({
+      provider: 'claude-cli',
+      tokens: 220,
+      costUsd: 0.75,
+    });
+    expect(record.mock.calls).toEqual([
+      ['w1', 'claude-cli', usageOf(0.25)],
+      ['w1', 'claude-cli', usageOf(0.5)],
+    ]);
+  });
+
+  it('gives no cost when a part of it is unknown', async () => {
+    const { service } = build({ pages: [page('a')], answerCost: null });
+    const { usage } = await service.ask({ question: 'q' }, user);
+    expect(usage.costUsd).toBeNull();
+  });
+
+  it('records the search when the answer fails', async () => {
+    const { service, studyAi, record } = build({ pages: [page('a')] });
+    studyAi.getAnswer.mockRejectedValue(new Error('limit'));
+    await expect(service.ask({ question: 'q' }, user)).rejects.toThrow('limit');
+    expect(record).toHaveBeenCalledTimes(1);
   });
 
   it('puts the open page first and only once', async () => {
@@ -138,7 +191,8 @@ describe('AskAiService', () => {
     const { service, studyAi } = build(opts);
     const result = await service.ask({ question: 'q', pageId: 'x' }, user);
 
-    expect(result).toEqual({ answer: null, sources: [] });
+    expect(result).toMatchObject({ answer: null, sources: [] });
+    expect(result.usage.tokens).toBe(110);
     expect(studyAi.getAnswer).not.toHaveBeenCalled();
   });
 
@@ -190,11 +244,33 @@ describe('AskAiService', () => {
   });
 });
 
+describe('AskAiUsageService', () => {
+  it('still answers when the usage cannot be saved', async () => {
+    const db = {
+      insertInto: () => {
+        throw new Error('database is down');
+      },
+    };
+    await expect(
+      new AskAiUsageService(db as any).record('w1', 'claude-cli', usageOf(1)),
+    ).resolves.toBeUndefined();
+  });
+});
+
 describe('AskAiController', () => {
   it.each(['admin', 'member'])('refuses the %s role', async (role) => {
     const ask = jest.fn();
-    const settings = { getSettings: jest.fn(), update: jest.fn() };
-    const controller = new AskAiController({ ask } as any, settings as any);
+    const settings = {
+      getSettings: jest.fn(),
+      update: jest.fn(),
+      removeKey: jest.fn(),
+    };
+    const usage = { getSummary: jest.fn() };
+    const controller = new AskAiController(
+      { ask } as any,
+      settings as any,
+      usage as any,
+    );
     await expect(
       controller.ask({ question: 'q' }, { ...user, role }),
     ).rejects.toThrow(ForbiddenException);
@@ -206,6 +282,14 @@ describe('AskAiController', () => {
     await expect(
       controller.updateSettings({ provider: 'claude-cli' }, { ...user, role }),
     ).rejects.toThrow(ForbiddenException);
+    await expect(
+      controller.removeKey({ provider: 'gemini-api' }, { ...user, role }),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(controller.getUsage({}, { ...user, role })).rejects.toThrow(
+      ForbiddenException,
+    );
+    expect(settings.removeKey).not.toHaveBeenCalled();
+    expect(usage.getSummary).not.toHaveBeenCalled();
     expect(settings.getSettings).not.toHaveBeenCalled();
     expect(settings.update).not.toHaveBeenCalled();
   });
@@ -222,15 +306,19 @@ describe('StudyAiClient', () => {
   afterEach(() => fetchMock.mockRestore());
 
   it('calls study-ai', async () => {
-    fetchMock.mockResolvedValue(Response.json({ queries: ['cap'] }));
-    await expect(client('http://ai:8100/').getQueries('q', [], connection)).resolves.toEqual(
-      ['cap'],
+    fetchMock.mockResolvedValue(
+      Response.json({ queries: ['cap'], usage: usageResponse }),
     );
+    await expect(
+      client('http://ai:8100/').getQueries('q', [], connection),
+    ).resolves.toEqual({ queries: ['cap'], usage: usageOf(0.5) });
     expect(fetchMock.mock.calls[0][0]).toBe('http://ai:8100/v1/queries');
   });
 
   it('replaces half an emoji', async () => {
-    fetchMock.mockResolvedValue(Response.json({ queries: [] }));
+    fetchMock.mockResolvedValue(
+      Response.json({ queries: [], usage: usageResponse }),
+    );
     await client('http://ai').getQueries('ok 😀 \ud83d', [], connection);
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).question).toBe(
       'ok 😀 \ufffd',
@@ -238,7 +326,9 @@ describe('StudyAiClient', () => {
   });
 
   it('sends the key in a header and never in the body', async () => {
-    fetchMock.mockResolvedValue(Response.json({ queries: [] }));
+    fetchMock.mockResolvedValue(
+      Response.json({ queries: [], usage: usageResponse }),
+    );
     await client('http://ai').getQueries('q', [], {
       provider: 'anthropic-api',
       model: 'claude-opus-5-6',
@@ -255,11 +345,22 @@ describe('StudyAiClient', () => {
 
   it('accepts the empty reply of a check', async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
-    await expect(client('http://ai').check(connection)).resolves.toBeUndefined();
+    await expect(
+      client('http://ai').check(connection),
+    ).resolves.toBeUndefined();
+  });
+
+  it('asks for an update when study-ai sends no usage', async () => {
+    fetchMock.mockResolvedValue(Response.json({ queries: [] }));
+    await expect(
+      client('http://ai').getQueries('q', [], connection),
+    ).rejects.toMatchObject({ status: 503 });
   });
 
   it('reports a missing URL', async () => {
-    await expect(client().getQueries('q', [], connection)).rejects.toMatchObject({
+    await expect(
+      client().getQueries('q', [], connection),
+    ).rejects.toMatchObject({
       status: 503,
       message: 'Ask AI is not configured',
     });
@@ -270,7 +371,9 @@ describe('StudyAiClient', () => {
     [422, 'Bad field', 502, 'The AI service could not answer'],
   ])('maps status %i', async (status, detail, expected, message) => {
     fetchMock.mockResolvedValue(Response.json({ detail }, { status }));
-    await expect(client('http://ai').getQueries('q', [], connection)).rejects.toMatchObject({
+    await expect(
+      client('http://ai').getQueries('q', [], connection),
+    ).rejects.toMatchObject({
       status: expected,
       message,
     });
@@ -278,7 +381,9 @@ describe('StudyAiClient', () => {
 
   it('reports that study-ai is not running', async () => {
     fetchMock.mockRejectedValue(new Error('ECONNREFUSED'));
-    await expect(client('http://ai').getQueries('q', [], connection)).rejects.toMatchObject({
+    await expect(
+      client('http://ai').getQueries('q', [], connection),
+    ).rejects.toMatchObject({
       status: 503,
       message: 'The AI service is not running',
     });

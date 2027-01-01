@@ -13,12 +13,21 @@ const FORWARDED_STATUSES = [429, 502, 503, 504];
 
 const toWellFormed = (text: string) => text.replace(/\p{Cs}/gu, '\uFFFD');
 
+export const API_KEY_PROVIDERS = [
+  'anthropic-api',
+  'gemini-api',
+  'deepseek-api',
+] as const;
 export const AI_PROVIDERS = [
   'claude-cli',
   'codex-cli',
-  'anthropic-api',
+  ...API_KEY_PROVIDERS,
 ] as const;
+export type ApiKeyProvider = (typeof API_KEY_PROVIDERS)[number];
 export type AiProvider = (typeof AI_PROVIDERS)[number];
+
+export const usesApiKey = (provider: AiProvider): provider is ApiKeyProvider =>
+  (API_KEY_PROVIDERS as readonly AiProvider[]).includes(provider);
 
 export type AiConnection = {
   provider: AiProvider;
@@ -33,6 +42,32 @@ export type AiProviderInfo = {
   defaultModel: string | null;
   models: { id: string; name: string }[];
 };
+
+export type AiUsage = {
+  model: string;
+  // includes the cached ones
+  inputTokens: number;
+  cachedInputTokens: number;
+  outputTokens: number;
+  // list price, also for the CLIs; null when it is not known
+  costUsd: number | null;
+};
+
+type UsageResponse = {
+  model: string;
+  input_tokens: number;
+  cached_input_tokens: number;
+  output_tokens: number;
+  cost_usd: number | null;
+};
+
+const toUsage = (usage: UsageResponse): AiUsage => ({
+  model: usage.model,
+  inputTokens: usage.input_tokens,
+  cachedInputTokens: usage.cached_input_tokens,
+  outputTokens: usage.output_tokens,
+  costUsd: usage.cost_usd,
+});
 
 export type StudyAiSource = {
   id: number;
@@ -60,12 +95,12 @@ export class StudyAiClient {
     question: string,
     history: AskAiMessageDto[],
     connection: AiConnection,
-  ): Promise<string[]> {
-    const { queries } = await this.request<{ queries: string[] }>(
-      '/v1/queries',
-      { connection, body: { question, history } },
-    );
-    return queries;
+  ): Promise<{ queries: string[]; usage: AiUsage }> {
+    const { queries, usage } = await this.request<{
+      queries: string[];
+      usage: UsageResponse;
+    }>('/v1/queries', { connection, body: { question, history } });
+    return { queries, usage: toUsage(usage) };
   }
 
   async getAnswer(
@@ -73,12 +108,12 @@ export class StudyAiClient {
     history: AskAiMessageDto[],
     sources: StudyAiSource[],
     connection: AiConnection,
-  ): Promise<string> {
-    const { answer } = await this.request<{ answer: string }>('/v1/answers', {
-      connection,
-      body: { question, history, sources },
-    });
-    return answer;
+  ): Promise<{ answer: string; usage: AiUsage }> {
+    const { answer, usage } = await this.request<{
+      answer: string;
+      usage: UsageResponse;
+    }>('/v1/answers', { connection, body: { question, history, sources } });
+    return { answer, usage: toUsage(usage) };
   }
 
   async getProviders(): Promise<AiProviderInfo[]> {
@@ -131,7 +166,14 @@ export class StudyAiClient {
       throw new ServiceUnavailableException('The AI service is not running');
     }
 
-    if (status === 200 || status === 204) return data;
+    if (status === 204) return data;
+    if (status === 200) {
+      const isOutdated = path !== '/v1/providers' && !data.usage;
+      if (!isOutdated) return data;
+      throw new ServiceUnavailableException(
+        'The AI service is an older version. Update and restart study-ai.',
+      );
+    }
     this.logger.error(`study-ai responded with ${status}`);
     if (
       FORWARDED_STATUSES.includes(status) &&

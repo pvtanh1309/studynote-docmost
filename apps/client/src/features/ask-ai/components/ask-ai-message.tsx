@@ -8,12 +8,13 @@ import {
   getSourceUrl,
   renderAnswer,
 } from "@/features/ask-ai/utils/render-answer.ts";
+import { getUsageLabel } from "@/features/ask-ai/utils/format-usage.ts";
 import classes from "./ask-ai.module.css";
 
 export function AskAiMessage({ message }: { message: Message }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { role, content, sources = [] } = message;
+  const { role, content, sources = [], usage } = message;
   const html = useMemo(
     () => (role === "assistant" ? renderAnswer(content, sources) : ""),
     [role, content, sources],
@@ -64,6 +65,11 @@ export function AskAiMessage({ message }: { message: Message }) {
             );
           })}
         </Stack>
+      )}
+      {usage && (
+        <Text size="xs" c="dimmed" mt="xs">
+          {getUsageLabel(usage, t)}
+        </Text>
       )}
     </div>
   );
