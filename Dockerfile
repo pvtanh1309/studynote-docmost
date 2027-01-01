@@ -43,7 +43,7 @@ FROM node:26-slim
 LABEL org.opencontainers.image.source="https://github.com/docmost/docmost"
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends curl bash \
+  && apt-get install -y --no-install-recommends curl bash poppler-utils \
   && rm -rf /var/lib/apt/lists/*
 
 # drop npm and corepack
