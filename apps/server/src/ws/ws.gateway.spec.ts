@@ -2,7 +2,7 @@ import { UnauthorizedException } from '@nestjs/common';
 import { WsGateway } from './ws.gateway';
 
 const TOKEN = { sub: 'user_1', workspaceId: 'workspace_1', type: 'access' };
-const PAGE_ID = 'page_1';
+const TREE_EVENT = { operation: 'addTreeNode', spaceId: 'space_1' };
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -11,17 +11,11 @@ function makeGateway(
   verify: () => Promise<unknown> = async () => TOKEN,
 ) {
   const tokenService = { verifyJwt: jest.fn(verify) };
+  const seen: Array<{ userId?: string; workspaceId?: string }> = [];
   const wsService = {
     authorizeConnection: jest.fn(authorize),
     isTreeEvent: jest.fn((data: any) => data?.operation === 'addTreeNode'),
-    handleTreeEvent: jest.fn(async () => undefined),
-  };
-  const seen: Array<{ userId?: string; workspaceId?: string }> = [];
-  const baseRealtime = {
-    isBaseEvent: jest.fn((data: any) =>
-      String(data?.operation).startsWith('base:'),
-    ),
-    handleInbound: jest.fn(async (client: any) => {
+    handleTreeEvent: jest.fn(async (client: any) => {
       seen.push({
         userId: client.data.userId,
         workspaceId: client.data.workspaceId,
@@ -31,7 +25,6 @@ function makeGateway(
   const gateway = new WsGateway(
     tokenService as any,
     wsService as any,
-    baseRealtime as any,
   );
   const client = {
     handshake: { headers: { cookie: 'authToken=token' } },
@@ -41,33 +34,30 @@ function makeGateway(
     disconnect: jest.fn(),
     conn: { close: jest.fn() },
   };
-  return { gateway, client, wsService, baseRealtime, seen };
+  return { gateway, client, wsService, seen };
 }
 
 describe('WsGateway.handleMessage', () => {
   it('handles a message that arrives during authorization after it has finished', async () => {
     let finish: (ids: string[]) => void = () => undefined;
-    const { gateway, client, baseRealtime, seen } = makeGateway(
+    const { gateway, client, wsService, seen } = makeGateway(
       () => new Promise<string[]>((resolve) => (finish = resolve)),
     );
 
     const connecting = gateway.handleConnection(client as any);
-    const handling = gateway.handleMessage(client as any, {
-      operation: 'base:subscribe',
-      pageId: PAGE_ID,
-    });
+    const handling = gateway.handleMessage(client as any, TREE_EVENT);
     await flush();
-    expect(baseRealtime.handleInbound).not.toHaveBeenCalled();
+    expect(wsService.handleTreeEvent).not.toHaveBeenCalled();
 
     finish(['space_1']);
     await Promise.all([connecting, handling]);
 
-    expect(baseRealtime.handleInbound).toHaveBeenCalledTimes(1);
+    expect(wsService.handleTreeEvent).toHaveBeenCalledTimes(1);
     expect(seen).toEqual([{ userId: 'user_1', workspaceId: 'workspace_1' }]);
   });
 
   it('still hands on a message when the connection is refused', async () => {
-    const { gateway, client, baseRealtime, seen } = makeGateway(
+    const { gateway, client, wsService, seen } = makeGateway(
       async () => ['space_1'],
       async () => {
         throw new UnauthorizedException();
@@ -75,30 +65,22 @@ describe('WsGateway.handleMessage', () => {
     );
 
     await gateway.handleConnection(client as any);
-    await gateway.handleMessage(client as any, {
-      operation: 'base:subscribe',
-      pageId: PAGE_ID,
-    });
+    await gateway.handleMessage(client as any, TREE_EVENT);
 
     expect(client.disconnect).toHaveBeenCalledTimes(1);
-    expect(baseRealtime.handleInbound).toHaveBeenCalledTimes(1);
+    expect(wsService.handleTreeEvent).toHaveBeenCalledTimes(1);
     expect(seen).toEqual([{ userId: undefined, workspaceId: undefined }]);
   });
 
   it('handles later messages without delay', async () => {
-    const { gateway, client, wsService, baseRealtime, seen } = makeGateway();
+    const { gateway, client, wsService, seen } = makeGateway();
 
     await gateway.handleConnection(client as any);
-    await gateway.handleMessage(client as any, {
-      operation: 'base:subscribe',
-      pageId: PAGE_ID,
-    });
-    const tree = { operation: 'addTreeNode', spaceId: 'space_1' };
-    await gateway.handleMessage(client as any, tree);
+    await gateway.handleMessage(client as any, TREE_EVENT);
 
-    expect(baseRealtime.handleInbound).toHaveBeenCalledTimes(1);
+    expect(wsService.handleTreeEvent).toHaveBeenCalledTimes(1);
     expect(seen).toEqual([{ userId: 'user_1', workspaceId: 'workspace_1' }]);
-    expect(wsService.handleTreeEvent).toHaveBeenCalledWith(client, tree);
+    expect(wsService.handleTreeEvent).toHaveBeenCalledWith(client, TREE_EVENT);
     expect(client.join).toHaveBeenCalledWith([
       'user-user_1',
       'workspace-workspace_1',

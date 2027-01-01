@@ -22,9 +22,6 @@ import { getShownTabIndex, isTextSelected } from "@docmost/editor-ext";
 import TabSlot, { TAB_DRAG_TYPE } from "./tab-slot";
 import TabsToolbar from "./tabs-toolbar";
 import type { TabActions } from "./tabs.types";
-import { getEditorUploadTarget } from "@/features/editor/utils/upload-target";
-import { watchHtmlBlockInsertion } from "@/ee/html-block/utils/copy-pasted-html-blocks";
-import { canEditHtmlBlocksNow } from "@/ee/html-block/utils/html-block-access";
 
 export default function TabsView({
   node,
@@ -112,13 +109,7 @@ export default function TabsView({
       });
     },
     duplicate: (index) =>
-      runAtTabsPos((pos) => {
-        const target = getEditorUploadTarget(editor);
-        if (target && canEditHtmlBlocksNow()) {
-          watchHtmlBlockInsertion(editor, target);
-        }
-        editor.commands.duplicateTab(index, pos);
-      }),
+      runAtTabsPos((pos) => editor.commands.duplicateTab(index, pos)),
     move: (from, to) =>
       runAtTabsPos((pos) => editor.commands.moveTab(from, to, pos)),
     remove: (index) =>

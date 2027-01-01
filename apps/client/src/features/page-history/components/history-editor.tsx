@@ -11,7 +11,6 @@ import {
   splitChangeRange,
 } from "@/features/page-history/utils/split-change-range";
 import { deletedBlockDOM } from "@/features/page-history/utils/deleted-block";
-import { HtmlBlockScopeProvider } from "@/ee/html-block/html-block-scope";
 import { deletedHtmlBlockDOM } from "@/features/page-history/utils/deleted-html-block";
 import { blockAnchor } from "@/features/page-history/utils/block-anchor";
 import { createHistoryTokenEncoder } from "@/features/page-history/utils/history-token-encoder";
@@ -331,9 +330,7 @@ export function HistoryEditor({
         )}
       </Title>
       {editor && (
-        <HtmlBlockScopeProvider history>
-          <EditorContent editor={editor} />
-        </HtmlBlockScopeProvider>
+        <EditorContent editor={editor} />
       )}
     </div>
   );

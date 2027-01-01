@@ -28,12 +28,6 @@ import {
   postInChunks,
 } from '../../../test/multipart.helper';
 
-jest.mock(
-  '../../ee/template/services/template-access.service',
-  () => ({ TemplateAccessService: class TemplateAccessService {} }),
-  { virtual: true },
-);
-
 const USER = { id: 'user-id' };
 const WORKSPACE = { id: 'workspace-id', hostname: 'docs' };
 const PAGE_ID = 'page-id';
@@ -179,12 +173,10 @@ describe.each([
   const auditService = { log: jest.fn() };
   const templateRepo = { findById: jest.fn() };
   const spaceMemberRepo = { getUserSpaceRoles: jest.fn() };
-  const templateAccessService = { findEditableTemplate: jest.fn() };
   const pageAccessService = {
     validateCanEdit: jest.fn(),
     validateCanView: jest.fn(),
   };
-  const moduleRef = { get: jest.fn(() => templateAccessService) };
   let controllerRef: AttachmentController;
 
   const postFile = (
@@ -248,7 +240,6 @@ describe.each([
       auditService as any,
       templateRepo as any,
       spaceMemberRepo as any,
-      moduleRef as any,
       {} as any,
       draftService as any,
     );
@@ -330,7 +321,7 @@ describe.each([
       },
     );
 
-    it('checks edit permission on the owning page or template', async () => {
+    it('checks edit permission on the owning page and refuses template files', async () => {
       pageAccessService.validateCanEdit.mockRejectedValueOnce(
         new ForbiddenException(),
       );
@@ -340,10 +331,7 @@ describe.each([
         pageId: null,
         templateId: 'template',
       });
-      templateAccessService.findEditableTemplate.mockRejectedValueOnce(
-        new ForbiddenException(),
-      );
-      await expect(rename()).rejects.toThrow(ForbiddenException);
+      await expect(rename()).rejects.toThrow(NotFoundException);
       expect(attachmentRepo.updateAttachment).not.toHaveBeenCalled();
     });
   });
@@ -412,51 +400,6 @@ describe.each([
         key.replace(USER.id, 'other'),
         checkpointId,
       );
-    });
-
-    it('identifies template checkpoints without a publish ID or base revision', async () => {
-      const templateId = '50000000-0000-4000-8000-000000000005';
-      const target = { draftId: ATTACHMENT_ID, type: 'excalidraw', templateId };
-      templateAccessService.findEditableTemplate.mockResolvedValue({
-        id: templateId,
-      });
-      draftService.write.mockImplementation(async (_key, file) => {
-        await file.toBuffer();
-        return checkpointId;
-      });
-      const saved = await app.inject({
-        method: 'POST',
-        url: '/files/upload',
-        headers: MULTIPART_HEADERS,
-        payload: multipartBody(EXCALIDRAW, Buffer.from('<svg/>'), target),
-      });
-      expect(saved.statusCode).toBe(200);
-      expect(saved.json()).toEqual({ checkpointId });
-      expect(draftService.write).toHaveBeenCalledWith(
-        [
-          WORKSPACE.id,
-          USER.id,
-          'template',
-          templateId,
-          'excalidraw',
-          ATTACHMENT_ID,
-        ].join('/'),
-        expect.anything(),
-        { publishId: undefined, baseAttachmentId: undefined },
-      );
-      draftService.read.mockResolvedValueOnce({
-        stream: Readable.from(['<svg/>']),
-        checkpointId,
-      });
-      const read = await app.inject({
-        method: 'POST',
-        url: '/attachments/diagram-draft',
-        payload: target,
-      });
-      expect(read.body).toBe('<svg/>');
-      expect(read.headers['x-diagram-checkpoint-id']).toBe(checkpointId);
-      expect(read.headers['x-diagram-base-attachment-id']).toBeUndefined();
-      expect(read.headers['x-diagram-publish-id']).toBeUndefined();
     });
 
     it.each([
@@ -635,53 +578,7 @@ describe.each([
         payload: multipartBody(fileName, randomBytes(1024), fields),
       });
 
-    beforeEach(() => {
-      templateAccessService.findEditableTemplate.mockReset();
-    });
-
-    it('stores an upload for a template the user can edit', async () => {
-      templateAccessService.findEditableTemplate.mockResolvedValue({
-        id: TEMPLATE_ID,
-        spaceId: 'space-1',
-      });
-
-      const response = await postTemplateFile({ templateId: TEMPLATE_ID });
-
-      expect(response.statusCode).toBe(200);
-      expect(templateAccessService.findEditableTemplate).toHaveBeenCalledWith(
-        TEMPLATE_ID,
-        USER,
-        WORKSPACE,
-      );
-      expect(moduleRef.get).toHaveBeenCalledWith(
-        jest.requireMock('../../ee/template/services/template-access.service')
-          .TemplateAccessService,
-        { strict: false },
-      );
-      const row = attachmentRepo.insertAttachment.mock.calls[0][0];
-      expect(row).toEqual(
-        expect.objectContaining({ templateId: TEMPLATE_ID, spaceId: 'space-1' }),
-      );
-      expect(row.pageId).toBeUndefined();
-    });
-
-    it('refuses a template the user cannot edit before storing anything', async () => {
-      templateAccessService.findEditableTemplate.mockRejectedValue(
-        new ForbiddenException(),
-      );
-
-      const response = await postTemplateFile({ templateId: TEMPLATE_ID });
-
-      expect(response.statusCode).toBe(403);
-      expect(await storage.leftovers()).toEqual([]);
-      expect(attachmentRepo.insertAttachment).not.toHaveBeenCalled();
-    });
-
-    it('answers 404 for an unknown template', async () => {
-      templateAccessService.findEditableTemplate.mockRejectedValue(
-        new NotFoundException('Template not found'),
-      );
-
+    it('answers 404 because templates cannot be edited', async () => {
       const response = await postTemplateFile({ templateId: TEMPLATE_ID });
 
       expect(response.statusCode).toBe(404);
@@ -692,7 +589,6 @@ describe.each([
       const response = await postTemplateFile({ templateId: 'not-a-uuid' });
 
       expect(response.statusCode).toBe(400);
-      expect(templateAccessService.findEditableTemplate).not.toHaveBeenCalled();
     });
 
     it('rejects a page and a template in the same upload', async () => {
@@ -702,7 +598,6 @@ describe.each([
       });
 
       expect(response.statusCode).toBe(400);
-      expect(templateAccessService.findEditableTemplate).not.toHaveBeenCalled();
       expect(attachmentRepo.insertAttachment).not.toHaveBeenCalled();
     });
 
@@ -713,90 +608,9 @@ describe.each([
       });
 
       expect(response.statusCode).toBe(200);
-      expect(templateAccessService.findEditableTemplate).not.toHaveBeenCalled();
       const row = attachmentRepo.insertAttachment.mock.calls[0][0];
       expect(row.pageId).toBe(PAGE_ID);
       expect(row.templateId).toBeUndefined();
-    });
-
-    it('treats an empty pageId as a template upload', async () => {
-      templateAccessService.findEditableTemplate.mockResolvedValue({
-        id: TEMPLATE_ID,
-        spaceId: null,
-      });
-
-      const response = await postTemplateFile({
-        pageId: '',
-        templateId: TEMPLATE_ID,
-      });
-
-      expect(response.statusCode).toBe(200);
-      const row = attachmentRepo.insertAttachment.mock.calls[0][0];
-      expect(row.templateId).toBe(TEMPLATE_ID);
-      expect(row.pageId).toBeUndefined();
-    });
-
-    it("creates a new revision of the template's own diagram", async () => {
-      templateAccessService.findEditableTemplate.mockResolvedValue({
-        id: TEMPLATE_ID,
-        spaceId: null,
-      });
-      attachmentRepo.findById.mockResolvedValue({
-        id: ATTACHMENT_ID,
-        pageId: null,
-        templateId: TEMPLATE_ID,
-        type: 'file',
-        diagramType: 'excalidraw',
-        fileName: EXCALIDRAW,
-        fileExt: '.svg',
-        filePath: `${WORKSPACE.id}/files/${ATTACHMENT_ID}/${EXCALIDRAW}`,
-        workspaceId: WORKSPACE.id,
-      });
-
-      const response = await postTemplateFile(
-        {
-          templateId: TEMPLATE_ID,
-          previousAttachmentId: ATTACHMENT_ID,
-          type: 'excalidraw',
-        },
-        EXCALIDRAW,
-      );
-
-      expect(response.statusCode).toBe(200);
-      expect(attachmentRepo.updateAttachment).not.toHaveBeenCalled();
-      expect(response.json().id).not.toBe(ATTACHMENT_ID);
-      expect(response.json().diagramId).toBe(ATTACHMENT_ID);
-    });
-
-    it("refuses to overwrite a page's file from a template upload", async () => {
-      templateAccessService.findEditableTemplate.mockResolvedValue({
-        id: TEMPLATE_ID,
-        spaceId: null,
-      });
-
-      const response = await postTemplateFile(
-        { templateId: TEMPLATE_ID, attachmentId: ATTACHMENT_ID, type: 'drawio' },
-        DRAWIO,
-      );
-
-      expect(response.statusCode).toBe(400);
-      expect(await storage.leftovers()).toEqual([]);
-      expect(attachmentRepo.updateAttachment).not.toHaveBeenCalled();
-    });
-
-    it('rejects a cover upload for a template', async () => {
-      templateAccessService.findEditableTemplate.mockResolvedValue({
-        id: TEMPLATE_ID,
-        spaceId: null,
-      });
-
-      const response = await postTemplateFile({
-        templateId: TEMPLATE_ID,
-        type: 'page-cover',
-      });
-
-      expect(response.statusCode).toBe(400);
-      expect(attachmentRepo.insertAttachment).not.toHaveBeenCalled();
     });
   });
 
@@ -1394,7 +1208,7 @@ describe('AttachmentController public files', () => {
     source: object = pageShare,
     publicSpacesEnabled = true,
   ) {
-    const stubs = Array(15).fill({});
+    const stubs = Array(14).fill({});
     stubs[1] = {
       readStream: async () => Readable.from(['file']),
       readRangeStream: async () => Readable.from(['fi']),
@@ -1421,7 +1235,7 @@ describe('AttachmentController public files', () => {
         source,
       }),
     };
-    stubs[14] = spaceRepo;
+    stubs[13] = spaceRepo;
     return new (AttachmentController as any)(...stubs) as AttachmentController;
   }
 

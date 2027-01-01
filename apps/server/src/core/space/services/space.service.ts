@@ -508,7 +508,6 @@ export class SpaceService {
       spaceId,
     });
     await this.collabAccessService.recheckAccess({ spaceIds: [spaceId] });
-    await this.wsService.removeSpaceBaseSubscribersWithoutAccess(spaceId);
   }
 
   async archiveSpace(

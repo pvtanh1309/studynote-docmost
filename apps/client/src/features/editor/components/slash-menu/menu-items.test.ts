@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Editor } from "@tiptap/core";
-import { getDefaultStore } from "jotai";
-import { entitlementAtom } from "@/ee/entitlement/entitlement-atom";
-import { Feature } from "@/ee/features";
 import { queryClient } from "@/main.tsx";
 import { StarterKit } from "@tiptap/starter-kit";
 import {
@@ -30,11 +27,10 @@ vi.mock("@/i18n.ts", async () => {
   return { default: i18n };
 });
 
-const editorWhere = (canInsertTabs: boolean, canEditPlaceholder = false) =>
+const editorWhere = (canInsertTabs: boolean) =>
   ({
     can: () => ({
       insertTabs: () => canInsertTabs,
-      editTemplatePlaceholder: () => canEditPlaceholder,
     }),
   }) as unknown as Editor;
 
@@ -44,18 +40,13 @@ const titles = (query: string, editor?: Editor) =>
     .map((item) => item.title);
 
 describe("slash menu", () => {
-  it("shows each storage picker only for an installed, licensed provider", () => {
-    const store = getDefaultStore();
+  it("shows each storage picker only for an installed provider", () => {
     const editor = editorWhere(true);
     queryClient.setQueryData(["installed-integrations"], [{type:"box"}]);
     try {
-      store.set(entitlementAtom, {tier:"free",cloud:false,features:[]});
-      expect(titles("box",editor)).not.toContain("Box");
-      store.set(entitlementAtom, {tier:"enterprise",cloud:false,features:[Feature.INTEGRATIONS_ADVANCED]});
       expect(titles("box",editor)).toContain("Box");
       expect(titles("dropbox",editor)).not.toContain("Dropbox");
     } finally {
-      store.set(entitlementAtom,null);
       queryClient.clear();
     }
   });
@@ -66,24 +57,6 @@ describe("slash menu", () => {
   it("hides Tabs where tabs can't be inserted, such as inside a tab", () => {
     expect(titles("tabs", editorWhere(true))).toContain("Tabs");
     expect(titles("tabs", editorWhere(false))).not.toContain("Tabs");
-  });
-
-  it("offers the placeholder command only where an author can insert one", () => {
-    expect(titles("placeholder", editorWhere(true, true))).toContain(
-      "Placeholder text",
-    );
-    expect(titles("placeholder", editorWhere(true))).not.toContain(
-      "Placeholder text",
-    );
-  });
-
-  it.each([
-    { query: "time", first: "Time", before: "Timeline" },
-    { query: "Time", first: "Time", before: "Timeline" },
-  ])("lists $first before $before for /$query", ({ query, first, before }) => {
-    const found = titles(query);
-    expect(found.indexOf(first)).toBeGreaterThanOrEqual(0);
-    expect(found.indexOf(first)).toBeLessThan(found.indexOf(before));
   });
 
   it.each(["calendrier", "aujourd'hui", "aujourd’hui", "calendar", "today"])(

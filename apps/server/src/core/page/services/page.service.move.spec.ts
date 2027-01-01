@@ -57,7 +57,6 @@ describe('PageService movePage', () => {
     };
     const wsService = {
       notifyAccessChanged: jest.fn(),
-      removeBaseSubscribersWithoutAccess: jest.fn(async () => undefined),
     };
     const collabAccessService = {
       recheckAccess: jest.fn(async () => undefined),
@@ -131,9 +130,6 @@ describe('PageService movePage', () => {
       pageIds: [MOVED_ID],
     });
     expect(wsService.notifyAccessChanged).toHaveBeenCalledWith([], [SPACE_ID]);
-    expect(wsService.removeBaseSubscribersWithoutAccess).toHaveBeenCalledWith([
-      MOVED_ID,
-    ]);
   });
 });
 
@@ -237,7 +233,6 @@ describe('PageService movePageToSpace', () => {
       {} as any,
       {
         invalidateSpaceRestrictionCache: jest.fn(async () => undefined),
-        removeBaseSubscribersWithoutAccess: jest.fn(async () => undefined),
       } as any,
       { recheckAccess: jest.fn(async () => undefined) } as any,
       shareService as any,

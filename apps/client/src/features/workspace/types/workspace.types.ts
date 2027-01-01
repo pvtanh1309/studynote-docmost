@@ -1,4 +1,3 @@
-import { IAuthProvider } from "@/ee/security/types/security.types.ts";
 
 export interface IWorkspace {
   id: string;
@@ -132,7 +131,6 @@ export interface IPublicWorkspace {
   logo: string;
   hostname: string;
   enforceSso: boolean;
-  authProviders: IAuthProvider[];
   defaultLocale: string;
 }
 

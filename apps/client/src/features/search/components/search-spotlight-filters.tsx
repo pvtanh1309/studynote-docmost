@@ -6,7 +6,6 @@ import {
   Text,
   ScrollArea,
   Switch,
-  Tooltip,
   getDefaultZIndex,
   useMantineTheme,
 } from "@mantine/core";
@@ -19,7 +18,6 @@ import {
   IconTag,
   IconLetterCase,
   IconArchive,
-  IconRosetteDiscountCheck,
   IconX,
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -33,32 +31,20 @@ import { CreatorFilterMenu } from "@/features/search/components/creator-filter-m
 import { RadioMenuItem } from "@/components/ui/radio-menu-item";
 import { CheckboxMenuItem } from "@/components/ui/checkbox-menu-item";
 import { OptionCheck } from "@/components/ui/option-check";
-import { useHasFeature } from "@/ee/hooks/use-feature";
-import { Feature } from "@/ee/features";
-import { UpgradeBadge } from "@/ee/components/upgrade-badge";
-import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
 import classes from "./search-spotlight-filters.module.css";
-import { useAtom } from "jotai";
-import { workspaceAtom } from "@/features/user/atoms/current-user-atom.ts";
 import { LabelFilterMenu } from "./label-filter-menu";
 
 interface SearchSpotlightFiltersProps {
   onFiltersChange?: (filters: any) => void;
-  onAskClick?: () => void;
   spaceId?: string;
-  isAiMode?: boolean;
 }
 
 export function SearchSpotlightFilters({
   onFiltersChange,
-  onAskClick,
   spaceId,
-  isAiMode = false,
 }: SearchSpotlightFiltersProps) {
   const { t } = useTranslation();
   const theme = useMantineTheme();
-  const hasPageVerification = useHasFeature(Feature.PAGE_VERIFICATION);
-  const upgradeLabel = useUpgradeLabel();
   const [selectedSpaceId, setSelectedSpaceId] = useState<string | null>(
     spaceId || null
   );
@@ -70,13 +56,9 @@ export function SearchSpotlightFilters({
   const [selectedLabelIds, setSelectedLabelIds] = useState<string[]>([]);
   const [titleOnly, setTitleOnly] = useState(false);
   const [includeArchived, setIncludeArchived] = useState(false);
-  const [verifiedOnly, setVerifiedOnly] = useState(false);
-  // drop the filter if the license goes away while the dialog is open
-  const verifiedOnlyActive = hasPageVerification && verifiedOnly;
   const filterMenuTargetRef = useRef<HTMLButtonElement>(null);
   const [openedFilter, setOpenedFilter] = useState<string | null>(null);
   const [visibleFilters, setVisibleFilters] = useState<string[]>([]);
-  const [workspace] = useAtom(workspaceAtom);
 
   const { data: spacesData } = useGetSpacesQuery({ limit: 100 });
   const { data: selectedSpace } = useUnlistedSpaceQuery(
@@ -104,7 +86,6 @@ export function SearchSpotlightFilters({
       labelIds: selectedLabelIds,
       titleOnly,
       includeArchived,
-      verifiedOnly: verifiedOnlyActive,
     });
   }, [
     selectedSpaceId,
@@ -114,19 +95,18 @@ export function SearchSpotlightFilters({
     selectedLabelIds,
     titleOnly,
     includeArchived,
-    verifiedOnlyActive,
     onFiltersChange,
   ]);
 
   // the chip can push the open menu's target out of the scrolled row
   useLayoutEffect(() => {
-    if (includeArchived || verifiedOnlyActive) {
+    if (includeArchived) {
       filterMenuTargetRef.current?.scrollIntoView({
         block: "nearest",
         inline: "nearest",
       });
     }
-  }, [includeArchived, verifiedOnlyActive]);
+  }, [includeArchived]);
 
   const handleSpaceSelect = (spaceId: string | null) => {
     setSelectedSpaceId(spaceId);
@@ -146,7 +126,6 @@ export function SearchSpotlightFilters({
 
     if (value === "attachment") {
       setSelectedLabelIds([]);
-      setVerifiedOnly(false);
     }
   };
 
@@ -184,39 +163,6 @@ export function SearchSpotlightFilters({
       scrollbarSize={5}
       classNames={{ content: classes.filtersContainer }}
     >
-      {workspace?.settings?.ai?.search === true && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            height: "32px",
-            paddingLeft: "8px",
-            paddingRight: "8px",
-          }}
-        >
-          <Switch
-            checked={isAiMode}
-            onChange={(event) => onAskClick()}
-            label={t("AI Answers")}
-            size="sm"
-            labelPosition="left"
-            styles={{
-              root: {
-                display: "flex",
-                alignItems: "center",
-                flexShrink: 0,
-              },
-              label: {
-                whiteSpace: "nowrap",
-                paddingRight: "8px",
-                fontSize: "13px",
-                fontWeight: 500,
-              },
-            }}
-          />
-        </div>
-      )}
-
       <SpaceFilterMenu
         value={selectedSpaceId}
         onChange={handleSpaceSelect}
@@ -271,45 +217,34 @@ export function SearchSpotlightFilters({
                 contentType !== option.value &&
                 handleChangeContentType(option.value)
               }
-              disabled={isAiMode && option.value === "attachment"}
               rightSection={contentType === option.value ? <OptionCheck /> : null}
             >
-              <div>
-                <Text size="sm" fw={contentType === option.value ? 500 : undefined}>
-                  {option.label}
-                </Text>
-                {isAiMode && option.value === "attachment" && (
-                  <Text size="xs" mt={4}>
-                    {t("AI Answers not available for attachments")}
-                  </Text>
-                )}
-              </div>
+              <Text size="sm" fw={contentType === option.value ? 500 : undefined}>
+                {option.label}
+              </Text>
             </Menu.Item>
           ))}
         </Menu.Dropdown>
       </Menu>
 
-      {!isAiMode && (
-        <Button
-          variant={titleOnly ? "light" : "subtle"}
-          color={titleOnly ? theme.primaryColor : "gray"}
-          size="sm"
-          radius="xl"
-          leftSection={<IconLetterCase size={16} />}
-          className={cx(
-            classes.filterButton,
-            titleOnly && classes.filterButtonActive,
-          )}
-          fw={500}
-          aria-pressed={titleOnly}
-          onClick={() => setTitleOnly(!titleOnly)}
-        >
-          {t("Title only")}
-        </Button>
-      )}
+      <Button
+        variant={titleOnly ? "light" : "subtle"}
+        color={titleOnly ? theme.primaryColor : "gray"}
+        size="sm"
+        radius="xl"
+        leftSection={<IconLetterCase size={16} />}
+        className={cx(
+          classes.filterButton,
+          titleOnly && classes.filterButtonActive,
+        )}
+        fw={500}
+        aria-pressed={titleOnly}
+        onClick={() => setTitleOnly(!titleOnly)}
+      >
+        {t("Title only")}
+      </Button>
 
-      {!isAiMode &&
-        orderedVisibleFilters.map((filterKey) => {
+      {orderedVisibleFilters.map((filterKey) => {
         if (filterKey === "creator") {
           return (
             <CreatorFilterMenu
@@ -375,26 +310,7 @@ export function SearchSpotlightFilters({
         return null;
       })}
 
-      {!isAiMode && verifiedOnlyActive && (
-        <Button
-          variant="light"
-          size="sm"
-          radius="xl"
-          leftSection={<IconRosetteDiscountCheck size={16} />}
-          rightSection={<IconX size={14} />}
-          className={cx(classes.filterButton, classes.filterButtonActive)}
-          fw={500}
-          aria-pressed
-          onClick={() => {
-            setVerifiedOnly(false);
-            filterMenuTargetRef.current?.focus();
-          }}
-        >
-          {t("Verified only")}
-        </Button>
-      )}
-
-      {!isAiMode && includeArchived && (
+      {includeArchived && (
         <Button
           variant="light"
           size="sm"
@@ -413,99 +329,58 @@ export function SearchSpotlightFilters({
         </Button>
       )}
 
-      {!isAiMode && (
-        <Menu
-          shadow="md"
-          width={240}
-          position="bottom-end"
-          zIndex={getDefaultZIndex("max")}
-        >
-          <Menu.Target>
-            <Button
-              ref={filterMenuTargetRef}
-              variant="subtle"
-              color="gray"
-              size="sm"
-              leftSection={<IconPlus size={16} />}
-              className={classes.filterButton}
-              style={{ marginLeft: "auto" }}
-              fw={500}
-            >
-              {t("Filter")}
-            </Button>
-          </Menu.Target>
-          <Menu.Dropdown>
-            {addableFilters.map((filter) => (
-              <Menu.Item
-                key={filter.key}
-                leftSection={<filter.icon size={16} />}
-                onClick={() => revealFilter(filter.key)}
-              >
-                {filter.label}
-              </Menu.Item>
-            ))}
-            {addableFilters.length > 0 && <Menu.Divider />}
-            {contentType !== "attachment" &&
-              (hasPageVerification ? (
-                <Menu.Item
-                  component={CheckboxMenuItem}
-                  aria-checked={verifiedOnly}
-                  closeMenuOnClick={false}
-                  leftSection={<IconRosetteDiscountCheck size={16} />}
-                  rightSection={
-                    <Switch
-                      checked={verifiedOnly}
-                      readOnly
-                      size="sm"
-                      tabIndex={-1}
-                      aria-hidden
-                      style={{ pointerEvents: "none" }}
-                    />
-                  }
-                  onClick={() => setVerifiedOnly(!verifiedOnly)}
-                >
-                  {t("Verified only")}
-                </Menu.Item>
-              ) : (
-                <Tooltip
-                  label={upgradeLabel}
-                  zIndex={getDefaultZIndex("max")}
-                  position="left"
-                >
-                  <Menu.Item
-                    leftSection={<IconRosetteDiscountCheck size={16} />}
-                    aria-disabled
-                    closeMenuOnClick={false}
-                    style={{ opacity: 0.7 }}
-                    rightSection={<UpgradeBadge />}
-                    onClick={() => {}}
-                  >
-                    {t("Verified only")}
-                  </Menu.Item>
-                </Tooltip>
-              ))}
+      <Menu
+        shadow="md"
+        width={240}
+        position="bottom-end"
+        zIndex={getDefaultZIndex("max")}
+      >
+        <Menu.Target>
+          <Button
+            ref={filterMenuTargetRef}
+            variant="subtle"
+            color="gray"
+            size="sm"
+            leftSection={<IconPlus size={16} />}
+            className={classes.filterButton}
+            style={{ marginLeft: "auto" }}
+            fw={500}
+          >
+            {t("Filter")}
+          </Button>
+        </Menu.Target>
+        <Menu.Dropdown>
+          {addableFilters.map((filter) => (
             <Menu.Item
-              component={CheckboxMenuItem}
-              aria-checked={includeArchived}
-              closeMenuOnClick={false}
-              leftSection={<IconArchive size={16} />}
-              rightSection={
-                <Switch
-                  checked={includeArchived}
-                  readOnly
-                  size="sm"
-                  tabIndex={-1}
-                  aria-hidden
-                  style={{ pointerEvents: "none" }}
-                />
-              }
-              onClick={() => setIncludeArchived(!includeArchived)}
+              key={filter.key}
+              leftSection={<filter.icon size={16} />}
+              onClick={() => revealFilter(filter.key)}
             >
-              {t("Include archived")}
+              {filter.label}
             </Menu.Item>
-          </Menu.Dropdown>
-        </Menu>
-      )}
+          ))}
+          {addableFilters.length > 0 && <Menu.Divider />}
+          <Menu.Item
+            component={CheckboxMenuItem}
+            aria-checked={includeArchived}
+            closeMenuOnClick={false}
+            leftSection={<IconArchive size={16} />}
+            rightSection={
+              <Switch
+                checked={includeArchived}
+                readOnly
+                size="sm"
+                tabIndex={-1}
+                aria-hidden
+                style={{ pointerEvents: "none" }}
+              />
+            }
+            onClick={() => setIncludeArchived(!includeArchived)}
+          >
+            {t("Include archived")}
+          </Menu.Item>
+        </Menu.Dropdown>
+      </Menu>
     </ScrollArea>
   );
 }

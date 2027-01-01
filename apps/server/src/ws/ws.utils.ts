@@ -24,17 +24,6 @@ export const TREE_EVENTS = new Set([
   'refetchRootTreeNodeEvent',
 ]);
 
-export function getBaseRoomName(pageId: string): string {
-  return `base-${pageId}`;
-}
-
-export const BASE_INBOUND_EVENTS = new Set([
-  'base:subscribe',
-  'base:unsubscribe',
-  'base:presence',
-  'base:presence:leave',
-]);
-
 const UPDATE_FIELDS = [
   'slugId',
   'title',

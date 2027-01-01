@@ -1,7 +1,6 @@
 import {
   MessageBody,
   OnGatewayConnection,
-  OnGatewayDisconnect,
   OnGatewayInit,
   SubscribeMessage,
   WebSocketGateway,
@@ -18,7 +17,6 @@ import {
   getSpaceRoomName,
   getUserRoomName,
 } from './ws.utils';
-import { BaseRealtimeBridge } from './base-realtime.bridge';
 import * as cookie from 'cookie';
 
 @WebSocketGateway({
@@ -28,7 +26,6 @@ import * as cookie from 'cookie';
 export class WsGateway
   implements
     OnGatewayConnection,
-    OnGatewayDisconnect,
     OnGatewayInit,
     OnModuleDestroy
 {
@@ -38,12 +35,10 @@ export class WsGateway
   constructor(
     private tokenService: TokenService,
     private wsService: WsService,
-    private baseRealtime: BaseRealtimeBridge,
   ) {}
 
   afterInit(server: Server): void {
     this.wsService.setServer(server);
-    this.baseRealtime.setServer(server);
   }
 
   async handleConnection(client: Socket, ...args: any[]): Promise<void> {
@@ -88,19 +83,11 @@ export class WsGateway
     }
   }
 
-  async handleDisconnect(client: Socket): Promise<void> {
-    await this.baseRealtime.handleDisconnect(client);
-  }
-
   @SubscribeMessage('message')
   async handleMessage(client: Socket, data: any): Promise<void> {
     await client.data.ready;
     if (this.wsService.isTreeEvent(data)) {
       await this.wsService.handleTreeEvent(client, data);
-      return;
-    }
-    if (this.baseRealtime.isBaseEvent(data)) {
-      await this.baseRealtime.handleInbound(client, data);
       return;
     }
   }

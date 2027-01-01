@@ -26,7 +26,6 @@ describe('interactive workspace resolution', () => {
       { findActiveById: session } as any,
       { trackActivity: jest.fn() } as any,
       { getAppSecret: () => 'fixture' } as any,
-      null,
     );
     return { strategy, load, session };
   }

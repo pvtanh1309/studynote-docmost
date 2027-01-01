@@ -1,9 +1,4 @@
 import React from "react";
-import {
-  refreshChangedProperties,
-  refreshSystemPageProperties,
-} from "@/ee/page-properties/refresh-system-page-properties";
-import type { IPageVerificationInfo } from "@/ee/page-verification/types/page-verification.types";
 import { socketAtom } from "@/features/websocket/atoms/socket-atom.ts";
 import { useAtom } from "jotai";
 import { InfiniteData, useQueryClient } from "@tanstack/react-query";
@@ -42,37 +37,11 @@ export const useQuerySubscription = () => {
   tRef.current = t;
 
   React.useEffect(() => {
-    const refreshPageProperties = () => {
-      void queryClient.resetQueries({ queryKey: ["page-properties"] });
-      void queryClient.resetQueries({ queryKey: ["page-verification-revision"] });
-      void queryClient.resetQueries({
-        queryKey: ["page-verification-changes"],
-      });
-    };
     const onMessage = (data: WebSocketEvent) => {
       let entity = null;
 
       switch (data.operation) {
-        case "pagePropertiesChanged": {
-          refreshChangedProperties(queryClient, data.pageId, data.propertyIds);
-          void queryClient.invalidateQueries({
-            queryKey: ["page-verification-changes", data.pageId],
-          });
-          break;
-        }
-        case "accessChanged":
-          refreshPageProperties();
-          // A change in space role can change who manages an existing review
-          // even if the user's document editing permissions stay the same.
-          void queryClient.invalidateQueries({
-            queryKey: ["page-verification-info"],
-            predicate: ({ state }) =>
-              !!(state.data as IPageVerificationInfo | undefined)?.permissions,
-          });
-          break;
         case "invalidate":
-          if (data.entity[0] === "page-labels")
-            void refreshSystemPageProperties(queryClient, "pageLabels", data.id);
           queryClient.invalidateQueries({
             queryKey: [...data.entity, data.id].filter(Boolean),
           });
@@ -198,21 +167,6 @@ export const useQuerySubscription = () => {
           });
           break;
         }
-        case "verificationUpdated":
-          // An open comparison supplies the revision it displays. A background
-          // event must not substitute a different revision under a reviewer.
-          void queryClient.invalidateQueries({
-            queryKey: ["page-verification-revision", data.pageId],
-            refetchType: "none",
-          });
-          void queryClient.invalidateQueries({
-            queryKey: ["page-verification-changes", data.pageId],
-          });
-          void refreshSystemPageProperties(queryClient, "verificationStatus", data.pageId);
-          queryClient.invalidateQueries({
-            queryKey: ["page-verification-info", data.pageId],
-          });
-          break;
         case "spaceArchiveUpdated":
           applySpaceArchiveChange(
             queryClient,
@@ -251,10 +205,8 @@ export const useQuerySubscription = () => {
       }
     };
     socket?.on("message", onMessage);
-    socket?.on("connect", refreshPageProperties);
     return () => {
       socket?.off("message", onMessage);
-      socket?.off("connect", refreshPageProperties);
     };
   }, [queryClient, socket]);
 };

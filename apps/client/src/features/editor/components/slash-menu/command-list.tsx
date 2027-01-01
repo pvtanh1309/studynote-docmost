@@ -9,7 +9,6 @@ import {
   Paper,
   ScrollArea,
   Text,
-  Tooltip,
   UnstyledButton,
   VisuallyHidden,
 } from "@mantine/core";
@@ -17,12 +16,6 @@ import classes from "./slash-menu.module.css";
 import bubble from "../bubble-menu/bubble-menu.module.css";
 import clsx from "clsx";
 import { useTranslation } from "react-i18next";
-import { useAtomValue } from "jotai";
-import { useHasFeature } from "@/ee/hooks/use-feature";
-import { entitlementAtom } from "@/ee/entitlement/entitlement-atom";
-import { Feature } from "@/ee/features";
-import { useUpgradeLabel } from "@/ee/hooks/use-upgrade-label";
-import { UpgradeBadge } from "@/ee/components/upgrade-badge";
 
 const CommandList = ({
   items,
@@ -40,17 +33,6 @@ const CommandList = ({
   const [countAnnouncement, setCountAnnouncement] = useState("");
   const [selectionAnnouncement, setSelectionAnnouncement] = useState("");
 
-  const hasBases = useHasFeature(Feature.BASES);
-  const entitlements = useAtomValue(entitlementAtom);
-  const upgradeLabel = useUpgradeLabel();
-  // Without the bases entitlement the item stays visible but inert; an
-  // expired license the client can't detect falls through to a handled
-  // create failure.
-  const isItemDisabled = (item: SlashMenuItemType) =>
-    (!hasBases && item.requiresBases === true) ||
-    (!!item.requiresFeature &&
-      !entitlements?.features?.includes(item.requiresFeature));
-
   const flatItems = useMemo(() => {
     return Object.values(items).flat();
   }, [items]);
@@ -58,11 +40,11 @@ const CommandList = ({
   const selectItem = useCallback(
     (index: number) => {
       const item = flatItems[index];
-      if (item && !isItemDisabled(item)) {
+      if (item) {
         command(item);
       }
     },
-    [command, flatItems, hasBases, entitlements],
+    [command, flatItems],
   );
 
   useEffect(() => {
@@ -174,54 +156,42 @@ const CommandList = ({
             {categoryItems.map((item: SlashMenuItemType) => {
               const itemIndex = nextIndex++;
               const selected = itemIndex === selectedIndex;
-              const disabled = isItemDisabled(item);
               return (
-                <Tooltip
+                <UnstyledButton
                   key={itemIndex}
-                  label={upgradeLabel}
-                  disabled={!disabled}
-                  position="right"
+                  data-item-index={itemIndex}
+                  id={`slash-command-option-${itemIndex}`}
+                  role="option"
+                  aria-selected={selected}
+                  onClick={() => selectItem(itemIndex)}
+                  data-selected={(embedded && selected) || undefined}
+                  className={clsx(embedded ? bubble.menuItem : classes.menuBtn, {
+                    [classes.selectedItem]: !embedded && selected,
+                  })}
                 >
-                  <UnstyledButton
-                    data-item-index={itemIndex}
-                    id={`slash-command-option-${itemIndex}`}
-                    role="option"
-                    aria-selected={selected}
-                    aria-disabled={disabled}
-                    onClick={() => selectItem(itemIndex)}
-                    data-selected={(embedded && selected) || undefined}
-                    className={clsx(embedded ? bubble.menuItem : classes.menuBtn, {
-                      [classes.selectedItem]: !embedded && selected,
-                      [classes.gatedItem]: disabled,
-                    })}
-                  >
-                    {embedded ? (
-                      <>
-                        <item.icon size={16} />
-                        <span className={bubble.menuItemLabel}>{t(item.title)}</span>
-                        {disabled && <UpgradeBadge />}
-                      </>
-                    ) : (
-                      <Group wrap="nowrap">
-                        <ActionIcon variant="default" component="div" aria-hidden="true">
-                          <item.icon size={18} />
-                        </ActionIcon>
+                  {embedded ? (
+                    <>
+                      <item.icon size={16} />
+                      <span className={bubble.menuItemLabel}>{t(item.title)}</span>
+                    </>
+                  ) : (
+                    <Group wrap="nowrap">
+                      <ActionIcon variant="default" component="div" aria-hidden="true">
+                        <item.icon size={18} />
+                      </ActionIcon>
 
-                        <div style={{ flex: 1 }}>
-                          <Text size="sm" fw={500}>
-                            {t(item.title)}
-                          </Text>
+                      <div style={{ flex: 1 }}>
+                        <Text size="sm" fw={500}>
+                          {t(item.title)}
+                        </Text>
 
-                          <Text c="dimmed" size="xs">
-                            {t(item.description)}
-                          </Text>
-                        </div>
-
-                        {disabled && <UpgradeBadge />}
-                      </Group>
-                    )}
-                  </UnstyledButton>
-                </Tooltip>
+                        <Text c="dimmed" size="xs">
+                          {t(item.description)}
+                        </Text>
+                      </div>
+                    </Group>
+                  )}
+                </UnstyledButton>
               );
             })}
           </div>

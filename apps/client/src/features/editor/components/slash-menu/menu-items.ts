@@ -8,8 +8,6 @@ import {
   IconH2,
   IconH3,
   IconInfoCircle,
-  IconForms,
-  IconLayoutKanban,
   IconLayoutNavbar,
   IconList,
   IconListNumbers,
@@ -23,11 +21,9 @@ import {
   IconPhoto,
   IconTable,
   IconTypography,
-  IconCursorText,
   IconMenu4,
   IconPageBreak,
   IconCalendar,
-  IconCalendarMonth,
   IconClock,
   IconClockHour3,
   IconAppWindow,
@@ -36,7 +32,6 @@ import {
   IconColumns2,
   IconTag,
   IconTags,
-  IconVariable,
   IconMoodSmile,
   IconRotate2,
   IconSuperscript,
@@ -57,9 +52,7 @@ import IconMermaid from "@/components/icons/icon-mermaid";
 import IconDrawio from "@/components/icons/icon-drawio";
 import { IconColumns4 } from "@/components/icons/icon-columns-4";
 import { IconColumns5 } from "@/components/icons/icon-columns-5";
-import { IconChartGantt } from "@/components/icons/icon-chart-gantt";
 import i18n from "@/i18n.ts";
-import { isBetaBaseForms } from "@/lib/config.ts";
 import {
   AirtableIcon,
   BoxIcon,
@@ -67,7 +60,6 @@ import {
   FigmaIcon,
   FramerIcon,
   GoogleDriveIcon,
-  Html5Icon,
   LoomIcon,
   Microsoft365Icon,
   MiroIcon,
@@ -75,23 +67,10 @@ import {
   VimeoIcon,
   YoutubeIcon,
 } from "@/components/icons";
-import { insertBaseEmbedBlock } from "@/features/editor/components/base-embed/insert-base-embed";
 import { notifications } from "@mantine/notifications";
 import { isIntegrationInstalled } from "@/features/integration/utils/installed-integrations";
 import { requestFilePicker } from "@/features/integration/hooks/use-file-picker";
 import { canInsertStorage } from "@/features/cloud-storage/storage-availability";
-import { canEditHtmlBlocksNow } from "@/ee/html-block/utils/html-block-access";
-import { Feature } from "@/ee/features";
-
-export const TEMPLATE_EXCLUDED_SLASH_ITEMS = new Set([
-  "Synced block",
-  "Base (Inline)",
-  "Kanban",
-  "Calendar",
-  "Timeline",
-  "Form",
-  "SharePoint file"
-]);
 
 const CommandGroups: SlashMenuGroupedItemsType = {
   basic: [
@@ -107,26 +86,6 @@ const CommandGroups: SlashMenuGroupedItemsType = {
           .deleteRange(range)
           .toggleNode("paragraph", "paragraph")
           .run();
-      },
-    },
-    {
-      title: "Placeholder text",
-      description: "Show an instruction until someone types here.",
-      searchTerms: ["placeholder", "instruction", "hint"],
-      icon: IconCursorText,
-      disable: (editor) => !editor.can().editTemplatePlaceholder?.(),
-      command: ({ editor, range }) => {
-        editor.chain().deleteRange(range).editTemplatePlaceholder().run();
-      },
-    },
-    {
-      title: "Variable",
-      description: "Fill in a named field when using this template.",
-      searchTerms: ["variable", "field", "prefill"],
-      icon: IconVariable,
-      disable: (editor) => !editor.can().insertTemplateVariable?.(),
-      command: ({ editor, range }) => {
-        editor.chain().deleteRange(range).insertTemplateVariable().run();
       },
     },
     {
@@ -450,58 +409,6 @@ const CommandGroups: SlashMenuGroupedItemsType = {
           .run(),
     },
     {
-      title: "Base (Inline)",
-      description: "Insert an inline base on this page",
-      searchTerms: ["base", "database", "table", "grid", "spreadsheet"],
-      icon: IconTable,
-      requiresBases: true,
-      command: ({ editor, range }: CommandProps) => {
-        insertBaseEmbedBlock(editor, { range });
-      },
-    },
-    {
-      title: "Kanban",
-      description: "Insert a kanban board on this page",
-      searchTerms: ["kanban", "board", "cards", "status", "task", "database"],
-      icon: IconLayoutKanban,
-      requiresBases: true,
-      command: ({ editor, range }: CommandProps) => {
-        insertBaseEmbedBlock(editor, { range, template: "kanban" });
-      },
-    },
-    {
-      title: "Calendar",
-      description: "Insert a calendar on this page",
-      searchTerms: ["calendar", "schedule", "events", "planner", "database"],
-      icon: IconCalendarMonth,
-      requiresBases: true,
-      command: ({ editor, range }: CommandProps) => {
-        insertBaseEmbedBlock(editor, { range, template: "calendar" });
-      },
-    },
-    {
-      title: "Timeline",
-      description: "Insert a timeline on this page",
-      searchTerms: ["timeline", "gantt", "roadmap", "schedule", "database"],
-      icon: IconChartGantt,
-      requiresFeature: Feature.BASE_TIMELINE,
-      requiresBases: true,
-      command: ({ editor, range }: CommandProps) => {
-        insertBaseEmbedBlock(editor, { range, template: "timeline" });
-      },
-    },
-    {
-      title: "Form",
-      description: "Insert a form that collects responses into a base",
-      searchTerms: ["form", "survey", "questionnaire", "responses", "database"],
-      icon: IconForms,
-      requiresBases: true,
-      disable: () => !isBetaBaseForms(),
-      command: ({ editor, range }: CommandProps) => {
-        insertBaseEmbedBlock(editor, { range, template: "form" });
-      },
-    },
-    {
       title: "Toggle block",
       description: "Insert collapsible block.",
       searchTerms: ["collapsible", "block", "toggle", "details", "expand"],
@@ -777,22 +684,6 @@ const CommandGroups: SlashMenuGroupedItemsType = {
           .setEmbed({ provider: "iframe" })
           .run();
       },
-    },
-    {
-      title: "HTML",
-      description: "Add custom HTML, CSS and JavaScript",
-      searchTerms: [
-        "html",
-        "css",
-        "javascript",
-        "script",
-        "widget",
-        "code embed",
-      ],
-      icon: Html5Icon,
-      disable: () => !canEditHtmlBlocksNow(),
-      command: ({ editor, range }: CommandProps) =>
-        editor.chain().focus().deleteRange(range).insertHtmlBlock().run(),
     },
     {
       title: "Airtable",

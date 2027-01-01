@@ -234,9 +234,6 @@ export class GroupUserService {
       groupAccess.spaceIds,
       { lostPageGrants: groupAccess.pageIds.length > 0 },
     );
-    await this.wsService.removeBaseSubscribersWithoutAccess(
-      groupAccess.pageIds,
-    );
     await this.spaceMemberRepo.invalidateMemberCounts(groupAccess.spaceIds);
   }
 }

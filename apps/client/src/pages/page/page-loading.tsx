@@ -2,11 +2,11 @@ import { Button, Container, Skeleton } from "@mantine/core";
 import { IconFileOff } from "@tabler/icons-react";
 import clsx from "clsx";
 import { useAtomValue } from "jotai";
+import { currentPageEditModeAtom } from "@/features/editor/atoms/editor-atoms.ts";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
 import { EmptyState } from "@/components/ui/empty-state";
-import { usePageEditMode } from "@/ee/page-verification/hooks/use-page-edit-mode";
 import classes from "@/features/editor/styles/editor.module.css";
 import coverClasses from "@/features/page-cover/components/page-cover.module.css";
 import { resolveCover } from "@/features/page-cover/page-cover.utils";
@@ -102,8 +102,7 @@ export function usePageLayout(page?: IPage) {
   }, [page, tree, pageId]);
   const fullWidth = user?.settings?.preferences?.fullPageWidth;
   const toolbarEnabled = user?.settings?.preferences?.editorToolbar;
-  // Same key as the page's entry check, so loading asks once.
-  const { editMode } = usePageEditMode(toolbarEnabled ? (page?.id ?? pageId) : undefined);
+  const editMode = useAtomValue(currentPageEditModeAtom);
   // An unknown destination can retain the previous toolbar's space and controls
   // while its metadata loads. Only the live editor can enable those controls.
   const previousToolbar = useRef(false);

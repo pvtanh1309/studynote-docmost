@@ -18,7 +18,6 @@ import {
   ILabel,
   IRemoveLabel,
 } from "@/features/label/types/label.types.ts";
-import { refreshSystemPageProperties } from "@/ee/page-properties/refresh-system-page-properties";
 import { IPagination } from "@/lib/types.ts";
 import { notifications } from "@mantine/notifications";
 import { useTranslation } from "react-i18next";
@@ -51,7 +50,6 @@ export function useAddLabelsMutation() {
   return useMutation<ILabel[], Error, IAddLabels>({
     mutationFn: (data) => addLabelsToPage(data),
     onSuccess: (added, { pageId }) => {
-      void refreshSystemPageProperties(queryClient, "pageLabels", pageId);
       queryClient.setQueryData<IPagination<ILabel>>(
         PAGE_LABELS_KEY(pageId),
         (cache) => {
@@ -98,7 +96,6 @@ export function useRemoveLabelMutation() {
   return useMutation<void, Error, IRemoveLabel>({
     mutationFn: (data) => removeLabelFromPage(data),
     onSuccess: (_data, { pageId, labelId }) => {
-      void refreshSystemPageProperties(queryClient, "pageLabels", pageId);
       const cache = queryClient.getQueryData<IPagination<ILabel>>(
         PAGE_LABELS_KEY(pageId),
       );

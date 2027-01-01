@@ -13,10 +13,6 @@ vi.mock("@/main.tsx", () => ({ queryClient: {} }));
 vi.mock("@/features/websocket/use-query-emit.ts", () => ({
   useQueryEmit: () => vi.fn(),
 }));
-vi.mock("@/ee/hooks/use-feature", () => ({ useHasFeature: () => false }));
-vi.mock("@/ee/hooks/use-upgrade-label", () => ({
-  useUpgradeLabel: () => "Upgrade",
-}));
 vi.mock("@mantine/notifications", () => ({
   notifications: { show: vi.fn(() => "id"), update: vi.fn() },
 }));
@@ -55,7 +51,7 @@ it.each([
   ["Word (DOCX)", ".docx"],
   ["PDF", ".pdf"],
   ["PowerPoint (PPTX)", ".pptx"],
-])("imports %s without a license", async (label, extension) => {
+])("imports %s", async (label, extension) => {
   vi.mocked(importPage).mockResolvedValue({ id: "page-id" } as any);
   renderModal();
 

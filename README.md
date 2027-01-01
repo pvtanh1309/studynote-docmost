@@ -86,21 +86,17 @@ To get started with Docmost, please refer to our [documentation](https://docmost
 
 This repository is based on [Docmost](https://github.com/docmost/docmost) and is not affiliated with it.
 
-- Export pages and spaces to Word (.docx) and PDF in the community edition, using an independent implementation outside the enterprise directories. Linked pages can be embedded in single-page exports.
+- Export pages and spaces to Word (.docx) and PDF in the community edition. Linked pages can be embedded in single-page exports.
 - Import Word, PDF and PowerPoint (.pptx) files as editable pages, with images stored as page attachments.
 - Embed PowerPoint files in a page as PDF, converted by Gotenberg.
-- Search the names and text of PDF, Word, PowerPoint, text and Markdown attachments, using an independent implementation outside the enterprise directories.
+- Search the names and text of PDF, Word, PowerPoint, text and Markdown attachments.
 - Ask questions about pages and attachments in a chat window, with links to the sources. The answers come from a separate service, `study-ai`, set with `STUDY_AI_URL`; only the workspace owner can use it.
+- Enterprise Edition code is removed, along with the screens that depended on it.
 - Docker Compose reads secrets from `.env`, pins image versions, waits for healthy dependencies and runs Gotenberg for PDF conversion.
 
 ### License
-Docmost core is licensed under the open-source AGPL 3.0 license.  
-Enterprise features are available under an enterprise license (Enterprise Edition).  
-
-All files in the following directories are licensed under the Docmost Enterprise license defined in `packages/ee/License`.
-  - apps/server/src/ee
-  - apps/client/src/ee
-  - packages/ee
+Docmost core and the changes in this fork are licensed under the open-source AGPL 3.0 license.  
+The code of the Docmost Enterprise Edition is not part of this repository.
 
 ### Contributing
 

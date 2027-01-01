@@ -9,8 +9,6 @@ import { createStore, Provider } from "jotai";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { currentUserAtom } from "@/features/user/atoms/current-user-atom";
-import { entitlementAtom } from "@/ee/entitlement/entitlement-atom";
-import { Feature } from "@/ee/features";
 import * as config from "@/lib/config";
 import * as integrations from "@/features/integration/services/integration-service";
 import { StorageNodeView } from "./storage-node-view";
@@ -109,7 +107,6 @@ it.each([
     });
     const store = createStore();
     store.set(currentUserAtom, { user: { id: "user" }, workspace: { id: "workspace" } } as any);
-    store.set(entitlementAtom, { features: [Feature.INTEGRATIONS_ADVANCED] } as any);
     vi.mocked(integrations.getInstalledIntegrations).mockResolvedValue([
       { id: "install", workspaceId: "workspace", type: provider },
     ] as any);
@@ -143,16 +140,15 @@ afterEach(() => {
 });
 
 it.each([
-  { path: "/share/one/p/page", licensed: true, discovery: false },
-  { path: "/SHARE/one/p/page", licensed: true, discovery: false },
-  { path: "/%73hare/one/p/page", licensed: true, discovery: false },
-  { path: "/d%6Fcs/space/page", licensed: true, discovery: false },
-  { path: "/s/team/p/page", licensed: false, discovery: false },
-  { path: "/s/team/p/page", licensed: true, discovery: true },
-  { path: "/s/team/p/page", licensed: true, discovery: false, cloud: true },
+  { path: "/share/one/p/page", discovery: false },
+  { path: "/SHARE/one/p/page", discovery: false },
+  { path: "/%73hare/one/p/page", discovery: false },
+  { path: "/d%6Fcs/space/page", discovery: false },
+  { path: "/s/team/p/page", discovery: true },
+  { path: "/s/team/p/page", discovery: false, cloud: true },
 ])(
-  "renders only generic links at $path with licensed=$licensed and discovery=$discovery",
-  async ({ path, licensed, discovery, cloud }) => {
+  "renders only generic links at $path with discovery=$discovery",
+  async ({ path, discovery, cloud }) => {
     if (cloud) vi.spyOn(config, "isCloud").mockReturnValue(true);
     history.replaceState({}, "", path);
     Object.defineProperty(window, "matchMedia", {
@@ -165,7 +161,6 @@ it.each([
     });
     const store = createStore();
     store.set(currentUserAtom, { user: { id: "user" }, workspace: { id: "workspace" } } as any);
-    store.set(entitlementAtom, { features: licensed ? [Feature.INTEGRATIONS_ADVANCED] : [] } as any);
     vi.mocked(integrations.getInstalledIntegrations).mockResolvedValue(
       discovery ? [] : ([{ id: "installation", workspaceId: "workspace", type: "box" }] as any),
     );
@@ -217,7 +212,6 @@ it("prints one link per cloud file item", async () => {
   const unnamed = { itemId: "103", name: "", webUrl: "https://app.box.com/file/103" };
   const store = createStore();
   store.set(currentUserAtom, { user: { id: "user" }, workspace: { id: "workspace" } } as any);
-  store.set(entitlementAtom, { features: [] } as any);
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
     value: () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }),

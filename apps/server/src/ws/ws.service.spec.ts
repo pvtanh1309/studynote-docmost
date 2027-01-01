@@ -12,9 +12,6 @@ function makeService(accessBySpace: Record<string, string[]>) {
   const pagePermissionRepo = {
     getUserIdsWithPageAccess: jest.fn(),
   };
-  const baseRealtime = {
-    removeUsersFromSpaceBases: jest.fn(async () => undefined),
-  };
   const socketsLeave = jest.fn();
   const emit = jest.fn();
   const server = {
@@ -26,7 +23,6 @@ function makeService(accessBySpace: Record<string, string[]>) {
     pagePermissionRepo as any,
     {} as any,
     spaceMemberRepo as any,
-    baseRealtime as any,
     {} as any,
     {} as any,
     {} as any,
@@ -37,7 +33,6 @@ function makeService(accessBySpace: Record<string, string[]>) {
     service,
     server,
     socketsLeave,
-    baseRealtime,
     emit,
     spaceMemberRepo,
     pagePermissionRepo,
@@ -112,8 +107,8 @@ it('rechecks only the affected user and space rooms', () => {
 });
 
 describe('WsService.removeUsersWithoutSpaceAccess', () => {
-  it('removes users who lost access from the space room and its bases', async () => {
-    const { service, server, socketsLeave, baseRealtime } = makeService({
+  it('removes users who lost access from the space room', async () => {
+    const { service, server, socketsLeave } = makeService({
       space_1: ['user_2'],
     });
 
@@ -125,10 +120,6 @@ describe('WsService.removeUsersWithoutSpaceAccess', () => {
     expect(server.in).toHaveBeenCalledTimes(1);
     expect(server.in).toHaveBeenCalledWith(['user-user_1']);
     expect(socketsLeave).toHaveBeenCalledWith('space-space_1');
-    expect(baseRealtime.removeUsersFromSpaceBases).toHaveBeenCalledWith(
-      ['user_1'],
-      'space_1',
-    );
   });
 
   it('refreshes each revoked user once across spaces and excludes unaffected users', async () => {
@@ -158,7 +149,7 @@ describe('WsService.removeUsersWithoutSpaceAccess', () => {
   });
 
   it('keeps users in spaces they can still access', async () => {
-    const { service, server, socketsLeave, baseRealtime } = makeService({
+    const { service, server, socketsLeave } = makeService({
       space_1: ['user_1'],
     });
 
@@ -169,11 +160,6 @@ describe('WsService.removeUsersWithoutSpaceAccess', () => {
 
     expect(server.in).toHaveBeenCalledTimes(1);
     expect(socketsLeave).toHaveBeenCalledWith('space-space_2');
-    expect(baseRealtime.removeUsersFromSpaceBases).toHaveBeenCalledTimes(1);
-    expect(baseRealtime.removeUsersFromSpaceBases).toHaveBeenCalledWith(
-      ['user_1'],
-      'space_2',
-    );
   });
 });
 
@@ -263,7 +249,6 @@ describe('WsService.handleTreeEvent', () => {
       pagePermissionRepo as any,
       { get: async () => undefined, set: async () => undefined } as any,
       { getUserSpaceRoles: async () => [{ role }] } as any,
-      {} as any,
       {} as any,
       {} as any,
       pageRepo as any,

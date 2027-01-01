@@ -9,7 +9,6 @@ describe('SpaceService trashSpace', () => {
     const ws = {
       emitToSpace: jest.fn(),
       notifyAccessChanged: jest.fn(),
-      removeSpaceBaseSubscribersWithoutAccess: jest.fn(),
     };
     const collab = new CollabAccessService(
       { getOrThrow: () => ({ publish }) } as any,

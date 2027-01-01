@@ -176,7 +176,6 @@ describe('SearchController verified only', () => {
       pageRepo as any,
       shareService as any,
       shareRepo as any,
-      {} as any,
       licenseCheckService as any,
     );
     return { controller, searchService, licenseCheckService, environmentService };
