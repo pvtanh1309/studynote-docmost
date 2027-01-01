@@ -5,8 +5,6 @@ import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { currentUserAtom } from "@/features/user/atoms/current-user-atom";
-import { entitlementAtom } from "@/ee/entitlement/entitlement-atom";
-import { Feature } from "@/ee/features";
 import * as service from "@/features/integration/services/integration-service";
 import { useStorageAccess } from "./storage-access";
 vi.mock("@/features/integration/services/integration-service", () => ({
@@ -25,7 +23,6 @@ function setup() {
   const viewer = (id: string) =>
     store.set(currentUserAtom, { user: { id }, workspace: { id: "workspace" } } as any);
   viewer("user-1");
-  store.set(entitlementAtom, { features: [Feature.INTEGRATIONS_ADVANCED] } as any);
   vi.mocked(service.getInstalledIntegrations).mockResolvedValue([
     { id: "install", type: "box", workspaceId: "workspace" },
   ] as any);

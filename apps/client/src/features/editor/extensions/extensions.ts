@@ -1,22 +1,17 @@
-import { markInputRule, type Editor } from "@tiptap/core";
-import { EditableTemplateVariable } from "@/ee/template/components/template-variable-node";
+import { markInputRule } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
 import { TiptapDocument } from "@/features/editor/extensions/document";
 import { Code } from "@tiptap/extension-code";
 import { TextAlign } from "@tiptap/extension-text-align";
 import { TaskList } from "@tiptap/extension-list";
-import { CharacterCount, UndoRedo } from "@tiptap/extensions";
+import { CharacterCount } from "@tiptap/extensions";
 import { Placeholder } from "@/features/editor/extensions/placeholder";
 import { TemplatePlaceholder } from "@/features/editor/extensions/template-placeholder";
 import { Superscript } from "@tiptap/extension-superscript";
 import SubScript from "@tiptap/extension-subscript";
 import { Typography } from "@tiptap/extension-typography";
 import { TextStyle } from "@tiptap/extension-text-style";
-import SlashCommand, {
-  SlashCommandExtension as Command,
-} from "@/features/editor/extensions/slash-command";
-import renderItems from "@/features/editor/components/slash-menu/render-items";
-import getSuggestionItems, { TEMPLATE_EXCLUDED_SLASH_ITEMS } from "@/features/editor/components/slash-menu/menu-items";
+import SlashCommand from "@/features/editor/extensions/slash-command";
 import { Collaboration, isChangeOrigin } from "@tiptap/extension-collaboration";
 import { CollaborationCaret } from "@tiptap/extension-collaboration-caret";
 import { HocuspocusProvider } from "@hocuspocus/provider";
@@ -115,7 +110,6 @@ import CodeBlockView from "@/features/editor/components/code-block/code-block-vi
 import DrawioView from "../components/drawio/drawio-view";
 import ExcalidrawView from "@/features/editor/components/excalidraw/excalidraw-view-lazy.tsx";
 import EmbedView from "@/features/editor/components/embed/embed-view.tsx";
-import { HtmlBlockView } from "@/ee/html-block/components/html-block-view";
 import PdfView from "@/features/editor/components/pdf/pdf-view.tsx";
 import SubpagesView from "@/features/editor/components/subpages/subpages-view.tsx";
 import RecentlyUpdatedView from "@/features/editor/components/recently-updated/recently-updated-view.tsx";
@@ -126,13 +120,10 @@ import LinkCardView from "@/features/editor/components/link-preview/link-card-vi
 import LinkMentionView from "@/features/editor/components/link-preview/link-mention-view.tsx";
 import { IntegrationPasteMenuExtension } from "@/features/editor/extensions/integration-paste-menu";
 import { LinkPasteMenuExtension } from "@/features/editor/extensions/link-paste-menu";
-import { BasePasteMenuExtension } from "@/features/editor/extensions/base-paste-menu";
 import TabsView from "@/features/editor/components/tabs/tabs-view.tsx";
 import TransclusionView from "@/features/editor/components/transclusion/transclusion-view.tsx";
 import TransclusionReferenceView from "@/features/editor/components/transclusion/transclusion-reference-view.tsx";
-import { BaseEmbedView } from "@/features/editor/components/base-embed/base-embed-view.tsx";
-import { isCalendarEventDrag } from "@/ee/base/components/calendar/calendar-frame";
-import { isTimelinePress } from "@/ee/base/components/timeline/timeline-press";
+import UnavailableBlockView from "@/features/editor/components/unavailable-block/unavailable-block-view.tsx";
 import { StorageNodeView } from "@/features/cloud-storage/storage-node-view";
 import MicrosoftFileView from "@/features/editor/components/microsoft/microsoft-file-view.tsx";
 import MicrosoftFolderView from "@/features/editor/components/microsoft/microsoft-folder-view.tsx";
@@ -451,7 +442,7 @@ export const mainExtensions = [
     view: EmbedView,
   }),
   HtmlBlock.configure({
-    view: HtmlBlockView,
+    view: UnavailableBlockView,
   }),
   TiptapPdf.configure({
     view: PdfView,
@@ -481,7 +472,6 @@ export const mainExtensions = [
   }),
   IntegrationPasteMenuExtension,
   LinkPasteMenuExtension,
-  BasePasteMenuExtension,
   CloudFile.configure({ view: StorageNodeView }),
   CloudFolder.configure({ view: StorageNodeView }),
   MicrosoftFile.configure({
@@ -507,13 +497,7 @@ export const mainExtensions = [
   }),
   BaseEmbedNode.extend({
     addNodeView() {
-      return (props) => {
-        const nodeView = ReactNodeViewRenderer(BaseEmbedView)(props);
-        const defaultStopEvent = nodeView.stopEvent?.bind(nodeView);
-        nodeView.stopEvent = (event) =>
-          isCalendarEventDrag(event) || isTimelinePress(event) || !!defaultStopEvent?.(event);
-        return nodeView;
-      };
+      return ReactNodeViewRenderer(UnavailableBlockView);
     },
   }),
   DiagramClipboard,
@@ -551,28 +535,6 @@ export const mainExtensions = [
 ] as any;
 
 type CollabExtensions = (provider: HocuspocusProvider, user: IUser) => any[];
-
-const TemplateSlashCommand = Command.configure({
-  suggestion: {
-    items: ({ query, editor }: { query: string; editor: Editor }) =>
-      getSuggestionItems({
-        query,
-        editor,
-        excludeItems: TEMPLATE_EXCLUDED_SLASH_ITEMS,
-      }),
-    render: renderItems,
-  },
-});
-
-export const getTemplateExtensions = (onEditPlaceholder: () => void) => [
-  ...mainExtensions.filter(
-    (ext: any) => ext !== SlashCommand && ext !== TemplatePlaceholder,
-  ),
-  TemplatePlaceholder.configure({ onEdit: onEditPlaceholder }),
-  EditableTemplateVariable,
-  TemplateSlashCommand,
-  UndoRedo,
-] as any;
 
 export const collabExtensions: CollabExtensions = (provider, user) => [
   Collaboration.configure({

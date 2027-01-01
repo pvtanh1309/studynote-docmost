@@ -60,7 +60,7 @@ export default defineConfig(({ mode }) => {
             groups: [
               {
                 name: "vendor-mantine",
-                test: /[\\/]node_modules[\\/]@mantine[\\/](?!schedule[\\/])/,
+                test: /[\\/]node_modules[\\/]@mantine[\\/]/,
               },
             ],
           },

@@ -17,7 +17,6 @@ import editorClasses from "@/features/editor/styles/editor.module.css";
 
 type FixedToolbarProps = {
   editor: Editor | null;
-  templateMode?: boolean;
   withSpacer?: boolean;
 };
 
@@ -30,7 +29,6 @@ export function PageFormattingToolbar({ pageId }: { pageId?: string }) {
 
 export const FixedToolbar: FC<FixedToolbarProps> = ({
   editor,
-  templateMode = false,
   withSpacer = true,
 }) => {
   return (
@@ -48,7 +46,6 @@ export const FixedToolbar: FC<FixedToolbarProps> = ({
           <ToolbarControls
             key={editor?.instanceId ?? "pending"}
             editor={editor}
-            templateMode={templateMode}
           />
         </div>
       </div>
@@ -61,7 +58,6 @@ export const FixedToolbar: FC<FixedToolbarProps> = ({
 
 function ToolbarControls({
   editor,
-  templateMode,
 }: Omit<FixedToolbarProps, "withSpacer">) {
   const state = useToolbarState(editor);
   return (
@@ -79,7 +75,7 @@ function ToolbarControls({
       <MediaGroup editor={editor} />
       <div className={classes.divider} />
       <QuickInsertsGroup editor={editor} state={state} />
-      <MoreInsertsGroup editor={editor} templateMode={templateMode} />
+      <MoreInsertsGroup editor={editor} />
       <div className={classes.divider} />
       <HistoryGroup editor={editor} state={state} />
     </>

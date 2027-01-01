@@ -10,7 +10,6 @@ import {
   IVersion,
 } from "../types/workspace.types";
 import { IPagination, QueryParams } from "@/lib/types.ts";
-import { ISetupWorkspace } from "@/features/auth/types/auth.types.ts";
 
 export async function getWorkspace(): Promise<IWorkspace> {
   const req = await api.post<IWorkspace>("/workspace/info");
@@ -108,13 +107,6 @@ export async function getInvitationById(data: {
   invitationId: string;
 }): Promise<IInvitation> {
   const req = await api.post("/workspace/invites/info", data);
-  return req.data;
-}
-
-export async function createWorkspace(
-  data: ISetupWorkspace,
-): Promise<{ workspace: IWorkspace; exchangeToken?: string; requiresEmailVerification?: boolean; emailSignature?: string }> {
-  const req = await api.post("/workspace/create", data);
   return req.data;
 }
 

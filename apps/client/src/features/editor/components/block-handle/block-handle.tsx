@@ -17,10 +17,10 @@ import { startTouchDrag } from "./touch-drag";
 const position = { placement: "left-start" } as const;
 const menuMiddlewares = { shift: { crossAxis: true, padding: 8 }, size: true };
 
-type Props = { editor: Editor; templateMode?: boolean };
+type Props = { editor: Editor };
 type MenuKind = "insert" | "actions";
 
-export const BlockHandle = memo(function BlockHandle({ editor, templateMode = false }: Props) {
+export const BlockHandle = memo(function BlockHandle({ editor }: Props) {
   const { t } = useTranslation();
   const compact = useMediaQuery("(max-width: 48em), (pointer: coarse)");
   const target = useRef<Block | null>(null);
@@ -193,7 +193,6 @@ export const BlockHandle = memo(function BlockHandle({ editor, templateMode = fa
                 editor={editor}
                 block={menu.block}
                 compact={compact}
-                templateMode={templateMode}
                 close={close}
               />
             )}
@@ -265,7 +264,6 @@ export const BlockHandle = memo(function BlockHandle({ editor, templateMode = fa
                 editor={editor}
                 block={menu.block}
                 compact={compact}
-                templateMode={templateMode}
                 close={close}
               />
             )}

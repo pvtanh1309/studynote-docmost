@@ -5,8 +5,6 @@ import type { CloudStorageProvider } from "@docmost/editor-ext";
 import { currentUserAtom } from "@/features/user/atoms/current-user-atom";
 import { getMyConnections } from "@/features/integration/services/integration-service";
 import { useInstalledIntegrations } from "@/features/integration/queries/integration-query";
-import { useHasFeature } from "@/ee/hooks/use-feature";
-import { Feature } from "@/ee/features";
 import { isCloud } from "@/lib/config";
 
 export type StorageSession = { provider: CloudStorageProvider; key: string };
@@ -20,11 +18,10 @@ const publicStorageRoutes = [{ path: "/share/*" }, { path: "/docs/*" }, { path: 
 
 export function useStorageAccess(provider?: CloudStorageProvider): StorageAccess {
   const current = useAtomValue(currentUserAtom);
-  const licensed = useHasFeature(Feature.INTEGRATIONS_ADVANCED);
   const location = useLocation();
   const publicPage = matchRoutes(publicStorageRoutes, location) !== null;
   const staticOnly = !provider || !current?.user?.id || publicPage || isCloud();
-  const enabled = !staticOnly && licensed;
+  const enabled = !staticOnly;
   const installed = useInstalledIntegrations(enabled);
   const installation = installed.data?.find(
     (item) => item.type === provider && item.workspaceId === current?.workspace?.id,
@@ -40,7 +37,6 @@ export function useStorageAccess(provider?: CloudStorageProvider): StorageAccess
   });
 
   if (staticOnly) return { state: "static" };
-  if (!licensed) return { state: "not_installed" };
   if (installed.isError) return { state: "error", retry: () => void installed.refetch() };
   if (installed.isPending) return { state: "loading" };
   if (!installation) return { state: "not_installed" };

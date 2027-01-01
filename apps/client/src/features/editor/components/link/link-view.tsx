@@ -36,7 +36,6 @@ import {
 import { extractPageSlugId } from "@/lib";
 import { scrollToPageAnchor } from "@/features/editor/utils/scroll-to-page-anchor";
 import {
-  isCloudStorageProvider,
   matchIntegrationLink,
   sanitizeUrl,
   copyToClipboard,
@@ -44,9 +43,7 @@ import {
   isHttpUrl,
 } from "@docmost/editor-ext";
 import { normalizeUrl } from "@/lib/utils";
-import { isCloud, isLinkPreviewDisabled } from "@/lib/config";
-import { Feature } from "@/ee/features";
-import { useHasFeature } from "@/ee/hooks/use-feature";
+import { isLinkPreviewDisabled } from "@/lib/config";
 import { useInstalledIntegrations } from "@/features/integration/queries/integration-query";
 import { DropboxLinkDestination } from "@/features/cloud-storage/storage-link-access";
 import { isDropboxHomeUrl } from "@/features/cloud-storage/storage-service";
@@ -121,7 +118,6 @@ function LinkContent(props: MarkViewProps & { destination: string }) {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const isEditable = editor.isEditable;
   const integrationMatch = useMemo(() => matchIntegrationLink(href), [href]);
-  const storageLicensed = useHasFeature(Feature.INTEGRATIONS_ADVANCED) && !isCloud();
   const markIntegrationProvider =
     typeof mark.attrs.integrationProvider === "string"
       ? mark.attrs.integrationProvider
@@ -143,8 +139,7 @@ function LinkContent(props: MarkViewProps & { destination: string }) {
   const detectedIntegrationProvider =
     markIntegrationProvider ?? hostIntegrationProvider;
   const integrationProvider = installedIntegrations?.some(
-    (integration) => integration.type === detectedIntegrationProvider &&
-      (!isCloudStorageProvider(detectedIntegrationProvider) || storageLicensed),
+    (integration) => integration.type === detectedIntegrationProvider,
   )
     ? detectedIntegrationProvider
     : null;

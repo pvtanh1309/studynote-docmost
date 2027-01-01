@@ -5,16 +5,14 @@ import { FC, useEffect, useRef, useState } from "react";
 import {
   IconBold,
   IconCode,
-  IconCursorText,
   IconItalic,
   IconStrikethrough,
   IconUnderline,
   IconMessage,
-  IconSparkles,
 } from "@tabler/icons-react";
 import clsx from "clsx";
 import classes from "./bubble-menu.module.css";
-import { ActionIcon, Button, rem, Tooltip } from "@mantine/core";
+import { ActionIcon, rem, Tooltip } from "@mantine/core";
 import { ColorSelector } from "./color-selector";
 import { NodeSelector } from "./node-selector";
 import { TextAlignmentSelector } from "./text-alignment-selector";
@@ -32,12 +30,10 @@ import {
 import { LinkSelector } from "@/features/editor/components/bubble-menu/link-selector.tsx";
 import { useTranslation } from "react-i18next";
 import {
-  showAiMenuAtom,
   showLinkMenuAtom,
 } from "@/features/editor/atoms/editor-atoms";
 import {
   userAtom,
-  workspaceAtom,
 } from "@/features/user/atoms/current-user-atom";
 
 export interface BubbleMenuItem {
@@ -49,32 +45,22 @@ export interface BubbleMenuItem {
 
 type EditorBubbleMenuProps = Omit<BubbleMenuProps, "children" | "editor"> & {
   editor: Editor | null;
-  templateMode?: boolean;
 };
 
 export const EditorBubbleMenu: FC<EditorBubbleMenuProps> = (props) => {
-  const { templateMode = false } = props;
   const { t } = useTranslation();
-  const [showAiMenu, setShowAiMenu] = useAtom(showAiMenuAtom);
   const [showCommentPopup, setShowCommentPopup] = useAtom(showCommentPopupAtom);
-  const workspace = useAtomValue(workspaceAtom);
-  const isGenerativeAiEnabled = workspace?.settings?.ai?.generative === true;
   const user = useAtomValue(userAtom);
   const editorToolbarEnabled =
     user?.settings?.preferences?.editorToolbar ?? false;
   const [, setDraftCommentId] = useAtom(draftCommentIdAtom);
   const showCommentPopupRef = useRef(showCommentPopup);
-  const showAiMenuRef = useRef(showAiMenu);
   const [showLinkMenu] = useAtom(showLinkMenuAtom);
   const showLinkMenuRef = useRef(showLinkMenu);
 
   useEffect(() => {
     showCommentPopupRef.current = showCommentPopup;
   }, [showCommentPopup]);
-
-  useEffect(() => {
-    showAiMenuRef.current = showAiMenu;
-  }, [showAiMenu]);
 
   useEffect(() => {
     showLinkMenuRef.current = showLinkMenu;
@@ -93,10 +79,6 @@ export const EditorBubbleMenu: FC<EditorBubbleMenuProps> = (props) => {
         isUnderline: ctx.editor.isActive("underline"),
         isStrike: ctx.editor.isActive("strike"),
         isCode: ctx.editor.isActive("code"),
-        canEditPlaceholder:
-          templateMode &&
-          !ctx.editor.state.selection.empty &&
-          ctx.editor.can().editTemplatePlaceholder(),
       };
     },
   });
@@ -134,14 +116,8 @@ export const EditorBubbleMenu: FC<EditorBubbleMenuProps> = (props) => {
     },
   ];
 
-  const selectionAction = templateMode ? "Turn into placeholder" : "Comment";
-  const SelectionIcon = templateMode ? IconCursorText : IconMessage;
-  const onSelectionAction = () => {
+  const onComment = () => {
     if (!isEditorReady(props.editor)) return;
-    if (templateMode) {
-      props.editor.commands.editTemplatePlaceholder();
-      return;
-    }
     props.editor.chain().focus().setCommentDecoration().run();
     setDraftCommentId(uuid7());
     setShowCommentPopup(true);
@@ -159,7 +135,6 @@ export const EditorBubbleMenu: FC<EditorBubbleMenuProps> = (props) => {
         empty ||
         isNodeSelection(selection) ||
         isCellSelection(selection) ||
-        showAiMenuRef.current ||
         showLinkMenuRef.current ||
         showCommentPopupRef?.current
       ) {
@@ -182,8 +157,7 @@ export const EditorBubbleMenu: FC<EditorBubbleMenuProps> = (props) => {
   const [isTextAlignmentSelectorOpen, setIsTextAlignmentOpen] = useState(false);
   const [isColorSelectorOpen, setIsColorSelectorOpen] = useState(false);
 
-  // Hide the bubble menu immediately when AI menu is shown
-  if (showAiMenu || showLinkMenu) return;
+  if (showLinkMenu) return;
 
   return (
     <BubbleMenu
@@ -191,21 +165,6 @@ export const EditorBubbleMenu: FC<EditorBubbleMenuProps> = (props) => {
       style={{ zIndex: 199, position: "relative" }}
     >
       <div className={classes.bubbleMenu}>
-        {isGenerativeAiEnabled && (
-          <>
-            <Button
-              variant="default"
-              className={clsx(classes.control, classes.buttonRoot)}
-              leftSection={<IconSparkles size={16} />}
-              onClick={() => {
-                setShowAiMenu(true);
-              }}
-            >
-              {t("Ask AI")}
-            </Button>
-            <div className={classes.divider} />
-          </>
-        )}
         {!editorToolbarEnabled && (
           <>
             <NodeSelector
@@ -265,19 +224,15 @@ export const EditorBubbleMenu: FC<EditorBubbleMenuProps> = (props) => {
 
         <LinkSelector />
 
-        <Tooltip label={t(selectionAction)} withArrow withinPortal={false}>
+        <Tooltip label={t("Comment")} withArrow withinPortal={false}>
           <ActionIcon
             variant="default"
             size="md"
-            aria-label={t(selectionAction)}
+            aria-label={t("Comment")}
             className={classes.control}
-            disabled={templateMode && !editorState?.canEditPlaceholder}
-            onMouseDown={
-              templateMode ? (event) => event.preventDefault() : undefined
-            }
-            onClick={onSelectionAction}
+            onClick={onComment}
           >
-            <SelectionIcon size={16} stroke={2} />
+            <IconMessage size={16} stroke={2} />
           </ActionIcon>
         </Tooltip>
       </div>

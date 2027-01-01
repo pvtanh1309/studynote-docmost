@@ -12,9 +12,6 @@ import { Editor, Node, type JSONContent } from "@tiptap/core";
 import { StarterKit } from "@tiptap/starter-kit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "@/main.tsx";
-import { getDefaultStore } from "jotai";
-import { entitlementAtom } from "@/ee/entitlement/entitlement-atom";
-import { Feature } from "@/ee/features";
 import { TiptapDocument } from "@/features/editor/extensions/document";
 import {
   IntegrationPasteMenuExtension,
@@ -189,19 +186,13 @@ describe("handlePaste integration links", () => {
     ["box", "https://app.box.com/file/109"],
     ["box", "https://app.box.com/notes/109"],
     ["dropbox", "https://www.dropbox.com/scl/fi/key/Notes.pdf?rlkey=key"],
-  ])("offers the card and inline mention displays for a licensed %s link", (provider, url) => {
-    const store = getDefaultStore();
-    store.set(entitlementAtom, {tier:"enterprise",cloud:false,features:[Feature.INTEGRATIONS_ADVANCED]});
-    try {
-      queryClient.setQueryData(["installed-integrations"], [{type:provider}]);
-      createEditor([paragraph(text("Files"))], 6);
-      expect(paste(url).handled).toBe(true);
-      expect(hasIntegrationCard()).toBe(true);
-      expect(choosePasteOption("mention")).toBe(true);
-      expect(editor.getJSON().content[0].content).toContainEqual({type:"integrationMention",attrs:{url,provider}});
-    } finally {
-      store.set(entitlementAtom,null);
-    }
+  ])("offers the card and inline mention displays for an installed %s link", (provider, url) => {
+    queryClient.setQueryData(["installed-integrations"], [{type:provider}]);
+    createEditor([paragraph(text("Files"))], 6);
+    expect(paste(url).handled).toBe(true);
+    expect(hasIntegrationCard()).toBe(true);
+    expect(choosePasteOption("mention")).toBe(true);
+    expect(editor.getJSON().content[0].content).toContainEqual({type:"integrationMention",attrs:{url,provider}});
   });
   describe("Dropbox home links", () => {
     const url = "https://www.dropbox.com/home/Design?preview=Notes.pdf";
@@ -212,15 +203,11 @@ describe("handlePaste integration links", () => {
     } as const;
 
     beforeEach(() => {
-      getDefaultStore().set(entitlementAtom, {
-        tier: "enterprise", cloud: false, features: [Feature.INTEGRATIONS_ADVANCED],
-      });
       queryClient.setQueryData(["installed-integrations"], [{ type: "dropbox" }]);
       createEditor([paragraph(text("Files"))], 6);
     });
 
     afterEach(() => {
-      getDefaultStore().set(entitlementAtom, null);
       vi.restoreAllMocks();
     });
 

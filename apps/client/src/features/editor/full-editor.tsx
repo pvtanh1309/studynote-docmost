@@ -6,8 +6,6 @@ import PageEditor from "@/features/editor/page-editor";
 import { useImageLinkNavigation } from "./components/image/use-image-link-navigation";
 import {
   ActionIcon,
-  Alert,
-  Button,
   Container,
   Divider,
   Group,
@@ -18,15 +16,10 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import { IconInfoCircle } from "@tabler/icons-react";
-import { useAtom, useSetAtom } from "jotai";
+import { useAtom } from "jotai";
 import { userAtom } from "@/features/user/atoms/current-user-atom.ts";
 import { CustomAvatar } from "@/components/ui/custom-avatar.tsx";
 import { UserProfilePopover } from "@/features/user/components/user-profile-popover";
-import {
-  PageVerificationBadge,
-  usePageEditLockSync,
-  usePageEditMode,
-} from "@/ee/page-verification";
 import { useTranslation } from "react-i18next";
 import { IContributor } from "@/features/page/types/page.types.ts";
 import { PageEditMode } from "@/features/user/types/user.types.ts";
@@ -36,12 +29,7 @@ import SpaceArchivedNotice from "@/features/space/components/space-archived-noti
 import { useGetSpaceBySlugQuery } from "@/features/space/queries/space-query.ts";
 import clsx from "clsx";
 import { currentPageEditModeAtom } from "@/features/editor/atoms/editor-atoms.ts";
-import { EmptyPageGetStarted } from "@/features/editor/components/empty-page/empty-page-get-started";
 import { AddCoverButton } from "@/features/page-cover/components/add-cover-button.tsx";
-import {
-  AddPagePropertyButton,
-  PagePropertiesPanel,
-} from "@/ee/page-properties/page-properties-panel";
 
 const MemoizedTitleEditor = React.memo(TitleEditor);
 const MemoizedPageEditor = React.memo(PageEditor);
@@ -69,7 +57,6 @@ export interface FullEditorProps {
   contributors?: IContributor[];
   canComment?: boolean;
   hasCover?: boolean;
-  showPageProperties?: boolean;
   showToolbar: boolean;
 }
 
@@ -85,27 +72,16 @@ export function FullEditor({
   contributors,
   canComment,
   hasCover,
-  showPageProperties,
   showToolbar,
 }: FullEditorProps) {
-  const { t } = useTranslation();
   const handleImageLink = useImageLinkNavigation();
   const [user] = useAtom(userAtom);
   const { data: space } = useGetSpaceBySlugQuery(spaceSlug);
   const fullPageWidth = user?.settings?.preferences?.fullPageWidth;
-  const setCurrentPageEditMode = useSetAtom(currentPageEditModeAtom);
+  const [editMode, setCurrentPageEditMode] = useAtom(currentPageEditModeAtom);
   const userPageEditMode =
     user?.settings?.preferences?.pageEditMode ?? PageEditMode.Edit;
-  const {
-    editMode,
-    isCheckingLock,
-    verificationUnavailable,
-    retryVerification,
-    retryingVerification,
-  } = usePageEditMode(pageId);
   const isEditMode = editMode === PageEditMode.Edit;
-
-  usePageEditLockSync(pageId);
 
   // Apply the user's saved preference only once on initial load, not on every
   // page navigation — so the mode sticks across navigations within a session.
@@ -128,27 +104,10 @@ export function FullEditor({
       )}
       {space && <SpaceArchivedNotice space={space} />}
       <MemoizedDeletedPageBanner slugId={slugId} />
-      {editable && verificationUnavailable && (
-        <Alert color="yellow" mx="md" mb="sm">
-          <Group justify="space-between">
-            <Text size="sm">
-              {t("Editing is paused because the page verification status could not be checked.")}
-            </Text>
-            <Button
-              variant="light"
-              size="xs"
-              loading={retryingVerification}
-              onClick={() => retryVerification()}
-            >
-              {t("Try again")}
-            </Button>
-          </Group>
-        </Alert>
-      )}
       <div className={classes.titleArea}>
         {editable && !hasCover && (
           <div className={clsx("print-hide", classes.coverRow)}>
-            {isEditMode && !isCheckingLock && (
+            {isEditMode && (
               <AddCoverButton slugId={slugId} className={classes.addCover} />
             )}
           </div>
@@ -167,12 +126,6 @@ export function FullEditor({
         contributors={contributors}
         readOnly={!editable}
       />
-      {showPageProperties && (
-        <PagePropertiesPanel
-          pageId={pageId}
-          editable={editable && isEditMode && !isCheckingLock && !verificationUnavailable}
-        />
-      )}
       <div
         className={clsx(classes.documentBody, classes.documentReveal)}
         onClick={handleImageLink}
@@ -186,11 +139,6 @@ export function FullEditor({
           />
         </EditorSpaceContext.Provider>
       </div>
-      <EmptyPageGetStarted
-        pageId={pageId}
-        spaceId={spaceId}
-        editable={editable && isEditMode && !isCheckingLock}
-      />
     </Container>
   );
 }
@@ -305,9 +253,6 @@ function PageByline({
           <IconInfoCircle size={20} stroke={1.5} />
         </ActionIcon>
       </Tooltip>
-
-      <PageVerificationBadge readOnly={readOnly} />
-      {!readOnly && <AddPagePropertyButton pageId={pageId} />}
     </Group>
   );
 }

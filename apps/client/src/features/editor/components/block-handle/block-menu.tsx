@@ -9,39 +9,36 @@ import {
   IconArrowDown, IconArrowLeft, IconArrowUp, IconBlockquote, IconCaretRightFilled,
   IconCheckbox, IconChevronRight, IconClipboard, IconCode, IconCopy, IconH1,
   IconH2, IconH3, IconInfoCircle, IconLink, IconList, IconListNumbers, IconPaint, IconRepeat,
-  IconQuote, IconSparkles, IconTrash, IconTypography,
+  IconQuote, IconTrash, IconTypography,
 } from "@tabler/icons-react";
 import { copyToClipboard } from "@docmost/editor-ext";
 import { OptionCheck } from "@/components/ui/option-check";
 import { SearchInput } from "@/components/ui/search-input";
-import { workspaceAtom } from "@/features/user/atoms/current-user-atom";
-import { showAiMenuAtom } from "../../atoms/editor-atoms";
 import { copyNodeToClipboard } from "../../utils/copy-node-to-clipboard";
 import { BlockColors, canColorBlock } from "./block-colors";
 import CommandList from "../slash-menu/command-list";
-import { getSuggestionItems, TEMPLATE_EXCLUDED_SLASH_ITEMS } from "../slash-menu/menu-items";
+import { getSuggestionItems } from "../slash-menu/menu-items";
 import type { SlashMenuItemType } from "../slash-menu/types";
 import {
   type Block, blockType, canConvertToCode, canMove, changeBlockType, deleteBlock, duplicateBlock,
-  insertBelow, isCurrentBlock, isListItem, moveBlock, selectBlockText,
+  insertBelow, isCurrentBlock, isListItem, moveBlock, 
 } from "./block-actions";
 
 type MenuProps = {
   editor: Editor;
   block: Block;
-  templateMode: boolean;
   compact: boolean;
   close: () => void;
 };
 
 export function InsertBlockMenu({
-  editor, block, templateMode, compact, close,
+  editor, block, compact, close,
 }: MenuProps) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const items = useMemo(() => {
     if (!isCurrentBlock(editor, block)) return {};
-    const excluded = new Set(templateMode ? TEMPLATE_EXCLUDED_SLASH_ITEMS : []);
+    const excluded = new Set<string>();
     const $pos = editor.state.doc.resolve(block.pos);
     for (let depth = $pos.depth; depth > 0; depth--) {
       const name = $pos.node(depth).type.name;
@@ -49,7 +46,7 @@ export function InsertBlockMenu({
       if (name === "transclusionSource") excluded.add("Synced block");
     }
     return getSuggestionItems({ query, editor, excludeItems: excluded });
-  }, [editor, block, templateMode, query]);
+  }, [editor, block, query]);
 
   function insert(item: SlashMenuItemType) {
     close();
@@ -104,16 +101,14 @@ function getAnchor(editor: Editor, block: Block) {
   return window.location.origin + window.location.pathname + "#" + id;
 }
 
-export function BlockMenu({ editor, block, compact, templateMode, close }: MenuProps) {
+export function BlockMenu({ editor, block, compact, close }: MenuProps) {
   const { t } = useTranslation();
   const [submenu, setSubmenu] = useState<"Turn into" | "Colors" | null>(null);
-  const workspace = useAtomValue(workspaceAtom);
-  const setShowAiMenu = useSetAtom(showAiMenuAtom);
 
   if (!isCurrentBlock(editor, block)) return null;
   const { node, pos } = block;
   const $pos = editor.state.doc.resolve(pos);
-  const anchor = templateMode ? null : getAnchor(editor, block);
+  const anchor = getAnchor(editor, block);
   const currentType = blockType(editor, block);
   const active = types.find(({ type, level }) =>
     type === currentType && (!level || node.attrs.level === level),
@@ -125,7 +120,6 @@ export function BlockMenu({ editor, block, compact, templateMode, close }: MenuP
     if (!editor.schema.nodes[type]) return null;
     if (type === "codeBlock" && !canConvertToCode(node)) return null;
     if (type === "transclusionSource") {
-      if (templateMode) return null;
       for (let depth = $pos.depth; depth > 0; depth--) {
         if ($pos.node(depth).type.name === type) return null;
       }
@@ -192,10 +186,6 @@ export function BlockMenu({ editor, block, compact, templateMode, close }: MenuP
       anchor && { name: "Copy anchor link", icon: IconLink, run: () => copy(anchor) },
     ],
     [
-      workspace?.settings?.ai?.generative && {
-        name: "Ask AI", icon: IconSparkles,
-        run: () => { if (selectBlockText(editor, block)) setShowAiMenu(true); },
-      },
     ],
     [
       { name: "Move up", icon: IconArrowUp, disabled: !canMove($pos, -1), run: () => moveBlock(editor, block, -1) },

@@ -47,24 +47,6 @@ export function isBetaPublicSpaces(): boolean {
   return castToBoolean(getConfigValue("BETA_PUBLIC_SPACES"));
 }
 
-export function isBetaBaseForms(): boolean {
-  return castToBoolean(getConfigValue("BETA_BASE_FORMS"));
-}
-
-export function isBetaHtmlBlocks(): boolean {
-  return castToBoolean(getConfigValue("BETA_HTML_BLOCKS"));
-}
-
-export function isDisableHtmlBlocks(): boolean {
-  return (
-    !isBetaHtmlBlocks() || castToBoolean(getConfigValue("DISABLE_HTML_BLOCKS"))
-  );
-}
-
-export function getHtmlBlocksSandbox(): string {
-  return getConfigValue("HTML_BLOCKS_SANDBOX", "");
-}
-
 export function isUnsplashEnabled(): boolean {
   return castToBoolean(getConfigValue("UNSPLASH_ENABLED"));
 }
@@ -75,10 +57,6 @@ export function isLinkPreviewDisabled(): boolean {
 
 export function isDisableInvitationMessages(): boolean {
   return castToBoolean(getConfigValue("DISABLE_INVITATION_MESSAGES"));
-}
-
-export function getAiVectorDriver(): string {
-  return getConfigValue("AI_VECTOR_DRIVER");
 }
 
 export function getAvatarUrl(
@@ -124,10 +102,6 @@ export function getFileImportSizeLimit() {
 
 export function getDrawioUrl() {
   return getConfigValue("DRAWIO_URL", "https://embed.diagrams.net");
-}
-
-export function getBillingTrialDays() {
-  return getConfigValue("BILLING_TRIAL_DAYS");
 }
 
 export function getPostHogHost() {
