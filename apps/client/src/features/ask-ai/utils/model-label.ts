@@ -7,6 +7,8 @@ export const PROVIDER_NAMES: Record<AiProvider, string> = {
   "claude-cli": "Claude Code",
   "codex-cli": "Codex",
   "anthropic-api": "Claude API",
+  "gemini-api": "Gemini API",
+  "deepseek-api": "DeepSeek API",
 };
 
 /** For example "Claude Code · Claude Sonnet". */

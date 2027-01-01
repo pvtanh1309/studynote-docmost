@@ -4,32 +4,62 @@ import { AskAiSettingsService } from './ask-ai-settings.service';
 const encryption = (secret = 'a'.repeat(32)) =>
   new EncryptionService({ getAppSecret: () => secret } as any);
 
-function build() {
-  let row: any;
-  const query: any = {
-    select: () => query,
-    where: () => query,
-    executeTakeFirst: async () => row,
+/** Keeps the rows of both tables; enough of Kysely for this service. */
+function fakeDb() {
+  const tables: Record<string, any[]> = { askAiSettings: [], askAiKeys: [] };
+  const filtered = (table: string) => {
+    const filters: [string, unknown][] = [];
+    const matches = (row: any) => filters.every(([c, v]) => row[c] === v);
+    const query: any = {
+      select: () => query,
+      where: (column: string, _op: string, value: unknown) => {
+        filters.push([column, value]);
+        return query;
+      },
+      matches,
+      execute: async () => tables[table].filter(matches),
+      executeTakeFirst: async () => tables[table].find(matches),
+    };
+    return query;
   };
-  const db = {
-    selectFrom: () => query,
-    insertInto: () => ({
+  const db: any = {
+    selectFrom: filtered,
+    deleteFrom: (table: string) => {
+      const query = filtered(table);
+      query.execute = async () => {
+        tables[table] = tables[table].filter((row) => !query.matches(row));
+      };
+      return query;
+    },
+    insertInto: (table: string) => ({
       values: (values: any) => ({
         onConflict: () => ({
           execute: async () => {
-            row = values;
+            const isSame = (row: any) =>
+              row.workspaceId === values.workspaceId &&
+              (table === 'askAiSettings' || row.provider === values.provider);
+            tables[table] = [
+              ...tables[table].filter((row) => !isSame(row)),
+              values,
+            ];
           },
         }),
       }),
     }),
+    transaction: () => ({ execute: (run: any) => run(db) }),
   };
+  return { db, tables };
+}
+
+function build() {
+  const { db, tables } = fakeDb();
   const studyAi = {
     getProviders: jest.fn().mockResolvedValue([]),
     check: jest.fn().mockResolvedValue(undefined),
   };
   const create = (secret?: string) =>
-    new AskAiSettingsService(db as any, encryption(secret), studyAi as any);
-  return { service: create(), create, studyAi, getRow: () => row };
+    new AskAiSettingsService(db, encryption(secret), studyAi as any);
+  return { service: create(), create, studyAi, tables };
 }
 
 describe('AskAiSettingsService', () => {
@@ -42,16 +72,17 @@ describe('AskAiSettingsService', () => {
   });
 
   it('stores the key encrypted and never returns it', async () => {
-    const { service, getRow } = build();
+    const { service, tables } = build();
     const settings = await service.update(
       { provider: 'anthropic-api', apiKey: 'test-key' },
       'w1',
     );
 
-    expect(settings.hasApiKey).toBe(true);
+    const [{ encryptedApiKey }] = tables.askAiKeys;
+    expect(settings.savedKeys).toEqual(['anthropic-api']);
     expect(JSON.stringify(settings)).not.toContain('test-key');
-    expect(JSON.stringify(settings)).not.toContain(getRow().encryptedApiKey);
-    expect(getRow().encryptedApiKey).not.toContain('test-key');
+    expect(JSON.stringify(settings)).not.toContain(encryptedApiKey);
+    expect(encryptedApiKey).not.toContain('test-key');
     expect((await service.getConnection('w1')).apiKey).toBe('test-key');
   });
 
@@ -73,27 +104,51 @@ describe('AskAiSettingsService', () => {
     await service.update({ provider: 'anthropic-api', apiKey: 'k1' }, 'w1');
     const settings = await service.update({ provider: 'codex-cli' }, 'w1');
 
-    expect(settings.hasApiKey).toBe(true);
+    expect(settings.savedKeys).toEqual(['anthropic-api']);
     expect(studyAi.check.mock.calls[1][0].apiKey).toBeNull();
     expect((await service.getConnection('w1')).apiKey).toBeNull();
   });
 
-  it('removes the key', async () => {
-    const { service, getRow } = build();
-    await service.update({ provider: 'anthropic-api', apiKey: 'k1' }, 'w1');
-    await service.update({ provider: 'claude-cli', removeApiKey: true }, 'w1');
+  it('keeps one key per company and sends only the chosen one', async () => {
+    const { service } = build();
+    await service.update({ provider: 'gemini-api', apiKey: 'g' }, 'w1');
+    await service.update({ provider: 'deepseek-api', apiKey: 'd' }, 'w1');
+    expect((await service.getConnection('w1')).apiKey).toBe('d');
 
-    expect(getRow().encryptedApiKey).toBeNull();
+    await service.update({ provider: 'gemini-api' }, 'w1');
+    expect((await service.getConnection('w1')).apiKey).toBe('g');
+    expect((await service.getConnection('w2')).apiKey).toBeNull();
+  });
+
+  it('never uses the key of another company', async () => {
+    const { service, studyAi } = build();
+    await service.update({ provider: 'gemini-api', apiKey: 'g' }, 'w1');
+    await expect(
+      service.update({ provider: 'deepseek-api' }, 'w1'),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(studyAi.check).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes a key that is not in use', async () => {
+    const { service } = build();
+    await service.update({ provider: 'gemini-api', apiKey: 'g' }, 'w1');
+    await expect(service.removeKey('gemini-api', 'w1')).rejects.toMatchObject({
+      status: 400,
+    });
+
+    await service.update({ provider: 'deepseek-api', apiKey: 'd' }, 'w1');
+    const settings = await service.removeKey('gemini-api', 'w1');
+    expect(settings.savedKeys).toEqual(['deepseek-api']);
   });
 
   it('saves nothing when the key is refused', async () => {
-    const { service, studyAi, getRow } = build();
+    const { service, studyAi, tables } = build();
     studyAi.check.mockRejectedValue(new Error('not valid'));
 
     await expect(
       service.update({ provider: 'anthropic-api', apiKey: 'bad' }, 'w1'),
     ).rejects.toThrow('not valid');
-    expect(getRow()).toBeUndefined();
+    expect(tables).toEqual({ askAiSettings: [], askAiKeys: [] });
   });
 
   it('asks for a key when there is none', async () => {

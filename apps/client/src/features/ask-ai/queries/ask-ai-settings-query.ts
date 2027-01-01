@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getAskAiSettings,
+  removeAskAiKey,
   updateAskAiSettings,
 } from "@/features/ask-ai/services/ask-ai-service.ts";
 
@@ -20,6 +21,14 @@ export function useUpdateAskAiSettingsMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: updateAskAiSettings,
+    onSuccess: (settings) => queryClient.setQueryData(SETTINGS_KEY, settings),
+  });
+}
+
+export function useRemoveAskAiKeyMutation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: removeAskAiKey,
     onSuccess: (settings) => queryClient.setQueryData(SETTINGS_KEY, settings),
   });
 }

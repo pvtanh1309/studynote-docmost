@@ -1,7 +1,6 @@
 import {
   Alert,
   Button,
-  Checkbox,
   Group,
   Loader,
   Modal,
@@ -15,13 +14,28 @@ import { FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   useAskAiSettingsQuery,
+  useRemoveAskAiKeyMutation,
   useUpdateAskAiSettingsMutation,
 } from "@/features/ask-ai/queries/ask-ai-settings-query.ts";
 import type {
   AiProvider,
+  ApiKeyProvider,
   AskAiSettings,
 } from "@/features/ask-ai/services/ask-ai-service.ts";
 import { PROVIDER_NAMES } from "@/features/ask-ai/utils/model-label.ts";
+
+const COMPANIES: Record<AiProvider, string> = {
+  "claude-cli": "Anthropic",
+  "codex-cli": "OpenAI",
+  "anthropic-api": "Anthropic",
+  "gemini-api": "Google",
+  "deepseek-api": "DeepSeek",
+};
+const KEY_PROVIDERS: { value: ApiKeyProvider; label: string }[] = [
+  { value: "anthropic-api", label: "Claude" },
+  { value: "gemini-api", label: "Gemini" },
+  { value: "deepseek-api", label: "DeepSeek" },
+];
 
 const getErrorMessage = (error: Error): string | undefined => {
   const message = error["response"]?.data?.message;
@@ -74,15 +88,20 @@ function SettingsForm({
   const [provider, setProvider] = useState(settings.provider);
   const [model, setModel] = useState(settings.model);
   const [apiKey, setApiKey] = useState("");
-  const [removeApiKey, setRemoveApiKey] = useState(false);
+  const removeKey = useRemoveAskAiKeyMutation();
 
-  const usesKey = provider === "anthropic-api";
+  const keyName = KEY_PROVIDERS.find(({ value }) => value === provider)?.label;
+  const usesKey = !!keyName;
+  const hasSavedKey = settings.savedKeys.includes(provider);
+  const shownError = error ?? removeKey.error;
   const info = settings.providers.find(({ id }) => id === provider);
   const isMissing = !info?.available;
 
   const chooseProvider = (value: AiProvider) => {
     setProvider(value);
     setModel(value === settings.provider ? settings.model : null);
+    // a key must never reach another company
+    setApiKey("");
   };
 
   const save = (event: FormEvent) => {
@@ -92,7 +111,6 @@ function SettingsForm({
         provider,
         model,
         ...(usesKey && apiKey.trim() && { apiKey: apiKey.trim() }),
-        ...(!usesKey && removeApiKey && { removeApiKey }),
       },
       { onSuccess: onClose },
     );
@@ -107,7 +125,9 @@ function SettingsForm({
           onChange={(value) =>
             chooseProvider(
               value === "key"
-                ? "anthropic-api"
+                ? (KEY_PROVIDERS.find(({ value: id }) =>
+                    settings.savedKeys.includes(id),
+                  )?.value ?? "anthropic-api")
                 : settings.provider === "codex-cli"
                   ? "codex-cli"
                   : "claude-cli",
@@ -118,7 +138,7 @@ function SettingsForm({
             <Radio
               value="key"
               label={t("API key")}
-              description={t("Billed per use by Anthropic")}
+              description={t("Billed per use. Gemini also has a free tier")}
             />
             <Radio
               value="cli"
@@ -129,18 +149,37 @@ function SettingsForm({
         </Radio.Group>
 
         {usesKey ? (
-          <PasswordInput
-            label={t("Claude API key")}
-            placeholder={
-              settings.hasApiKey
-                ? t("Saved. Enter a new key to replace it")
-                : "sk-ant-..."
-            }
-            autoComplete="off"
-            required={!settings.hasApiKey}
-            value={apiKey}
-            onChange={(event) => setApiKey(event.currentTarget.value)}
-          />
+          <>
+            <Select
+              label={t("Company")}
+              data={KEY_PROVIDERS}
+              allowDeselect={false}
+              value={provider}
+              onChange={(value) => chooseProvider(value as AiProvider)}
+            />
+            <PasswordInput
+              label={t("{{name}} API key", { name: keyName })}
+              placeholder={
+                hasSavedKey ? t("Saved. Enter a new key to replace it") : ""
+              }
+              autoComplete="off"
+              required={!hasSavedKey}
+              value={apiKey}
+              onChange={(event) => setApiKey(event.currentTarget.value)}
+            />
+            {hasSavedKey && provider !== settings.provider && (
+              <Button
+                variant="subtle"
+                color="red"
+                size="compact-sm"
+                style={{ alignSelf: "flex-start" }}
+                loading={removeKey.isPending}
+                onClick={() => removeKey.mutate(provider as ApiKeyProvider)}
+              >
+                {t("Remove the saved API key")}
+              </Button>
+            )}
+          </>
         ) : (
           <Select
             label={t("Program")}
@@ -176,21 +215,18 @@ function SettingsForm({
         <Text size="xs" c="dimmed">
           {t(
             "Your question and the matching parts of your notes are sent to {{company}}.",
-            { company: provider === "codex-cli" ? "OpenAI" : "Anthropic" },
+            { company: COMPANIES[provider] },
           )}
+          {provider === "gemini-api" &&
+            ` ${t("Flash-Lite, Flash and Helium work on the free tier, where Google may use what you send to improve its products.")}`}
+          {provider === "deepseek-api" &&
+            ` ${t("DeepSeek stores data in China and may use it to train its models.")}`}
         </Text>
 
-        {!usesKey && settings.hasApiKey && (
-          <Checkbox
-            label={t("Remove the saved API key")}
-            checked={removeApiKey}
-            onChange={(event) => setRemoveApiKey(event.currentTarget.checked)}
-          />
-        )}
-
-        {error && (
+        {shownError && (
           <Alert color="red" variant="light">
-            {getErrorMessage(error) ?? t("The AI service could not answer")}
+            {getErrorMessage(shownError) ??
+              t("The AI service could not answer")}
           </Alert>
         )}
 

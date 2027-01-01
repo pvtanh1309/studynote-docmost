@@ -1,16 +1,29 @@
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import i18n from "i18next";
 import { createStore, Provider } from "jotai";
+import { initReactI18next } from "react-i18next";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   askAi,
   type AskAiSettings,
   getAskAiSettings,
+  getAskAiUsage,
+  removeAskAiKey,
   updateAskAiSettings,
 } from "@/features/ask-ai/services/ask-ai-service.ts";
 import { AskAi } from "./ask-ai";
+
+// fills in values such as {{cost}}
+i18n.use(initReactI18next).init({
+  lng: "en-US",
+  resources: {},
+  nsSeparator: false,
+  keySeparator: false,
+  interpolation: { escapeValue: false },
+});
 
 const role = vi.hoisted(() => ({ isOwner: true }));
 vi.mock("@/hooks/use-user-role.tsx", () => ({ default: () => role }));
@@ -18,6 +31,8 @@ vi.mock("@/features/ask-ai/services/ask-ai-service.ts", () => ({
   askAi: vi.fn(),
   getAskAiSettings: vi.fn(),
   updateAskAiSettings: vi.fn(),
+  removeAskAiKey: vi.fn(),
+  getAskAiUsage: vi.fn(),
 }));
 
 const askAiMock = vi.mocked(askAi);
@@ -33,7 +48,7 @@ const source = {
 const settings: AskAiSettings = {
   provider: "claude-cli",
   model: null,
-  hasApiKey: false,
+  savedKeys: [],
   providers: [
     {
       id: "claude-cli",
@@ -51,7 +66,19 @@ const settings: AskAiSettings = {
       defaultModel: "claude-sonnet-5-6",
       models: [{ id: "claude-sonnet-5-6", name: "Claude Sonnet 5.6" }],
     },
+    {
+      id: "gemini-api",
+      available: true,
+      defaultModel: "gemini-3.8-flash",
+      models: [{ id: "gemini-3.8-flash", name: "Gemini 3.8 Flash" }],
+    },
   ],
+};
+
+const usage = {
+  provider: "claude-cli" as const,
+  tokens: 1234,
+  costUsd: 0.0021,
 };
 
 const open = (path = "/home") => {
@@ -86,6 +113,7 @@ describe("AskAi", () => {
       addEventListener: () => {},
       removeEventListener: () => {},
     }));
+    Element.prototype.scrollIntoView = () => {};
     Object.defineProperty(document, "fonts", {
       configurable: true,
       value: { addEventListener: () => {}, removeEventListener: () => {} },
@@ -101,7 +129,11 @@ describe("AskAi", () => {
   });
 
   it("asks about the open page and shows the answer with its source", async () => {
-    askAiMock.mockResolvedValue({ answer: "Pick one [1]", sources: [source] });
+    askAiMock.mockResolvedValue({
+      answer: "Pick one [1]",
+      sources: [source],
+      usage,
+    });
     open("/s/general/p/cap-abc");
     ask("What is CAP?");
 
@@ -115,7 +147,7 @@ describe("AskAi", () => {
   });
 
   it("sends the earlier conversation and keeps it when closed", async () => {
-    askAiMock.mockResolvedValue({ answer: "First", sources: [] });
+    askAiMock.mockResolvedValue({ answer: "First", sources: [], usage });
     open();
     ask("One");
     await screen.findByText("First");
@@ -134,7 +166,7 @@ describe("AskAi", () => {
     askAiMock.mockRejectedValueOnce({
       response: { data: { message: "The AI service is not running" } },
     });
-    askAiMock.mockResolvedValueOnce({ answer: null, sources: [] });
+    askAiMock.mockResolvedValueOnce({ answer: null, sources: [], usage });
     open();
     ask("One");
 
@@ -153,7 +185,7 @@ describe("AskAi", () => {
     open();
     ask("One");
     fireEvent.click(screen.getByRole("button", { name: "New chat" }));
-    resolve({ answer: "Late", sources: [] });
+    resolve({ answer: "Late", sources: [], usage });
 
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByText("Late")).toBeNull();
@@ -198,7 +230,7 @@ describe("AskAi", () => {
     vi.mocked(updateAskAiSettings).mockResolvedValue({
       ...settings,
       provider: "anthropic-api",
-      hasApiKey: true,
+      savedKeys: ["anthropic-api"],
     });
     await openSettings();
     fireEvent.click(screen.getByRole("radio", { name: "API key" }));
@@ -207,7 +239,9 @@ describe("AskAi", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    await screen.findByRole("button", { name: "Claude API · Claude Sonnet 5.6" });
+    await screen.findByRole("button", {
+      name: "Claude API · Claude Sonnet 5.6",
+    });
     expect(vi.mocked(updateAskAiSettings).mock.calls[0][0]).toEqual({
       provider: "anthropic-api",
       model: null,
@@ -228,6 +262,93 @@ describe("AskAi", () => {
 
     await screen.findByText("The Claude API key is not valid.");
     expect(screen.getByRole("dialog", { name: "AI model" })).toBeTruthy();
+  });
+
+  const choose = async (label: string, option: string) => {
+    fireEvent.click(screen.getByRole("combobox", { name: label }));
+    fireEvent.click(await screen.findByRole("option", { name: option }));
+  };
+
+  it("does not carry a typed key over to another company", async () => {
+    vi.mocked(updateAskAiSettings).mockResolvedValue(settings);
+    await openSettings();
+    fireEvent.click(screen.getByRole("radio", { name: "API key" }));
+    fireEvent.change(screen.getByLabelText(/Claude API key/), {
+      target: { value: "claude-key" },
+    });
+    await choose("Company", "Gemini");
+
+    const input = screen.getByLabelText(/Gemini API key/);
+    expect((input as HTMLInputElement).value).toBe("");
+    fireEvent.change(input, { target: { value: "gemini-key" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(updateAskAiSettings).toHaveBeenCalled());
+    expect(vi.mocked(updateAskAiSettings).mock.calls[0][0]).toEqual({
+      provider: "gemini-api",
+      model: null,
+      apiKey: "gemini-key",
+    });
+  });
+
+  it("removes a saved key that is not in use", async () => {
+    vi.mocked(getAskAiSettings).mockResolvedValue({
+      ...settings,
+      savedKeys: ["gemini-api"],
+    });
+    vi.mocked(removeAskAiKey).mockResolvedValue(settings);
+    await openSettings();
+    fireEvent.click(screen.getByRole("radio", { name: "API key" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove the saved API key" }),
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Remove the saved API key" }),
+      ).toBeNull(),
+    );
+    expect(vi.mocked(removeAskAiKey).mock.calls[0][0]).toBe("gemini-api");
+  });
+
+  it("shows the tokens and the cost under an answer", async () => {
+    askAiMock.mockResolvedValue({ answer: "Yes", sources: [], usage });
+    open();
+    ask("One");
+    await screen.findByText(/1,234 tokens · worth \$0\.0021/);
+  });
+
+  it("separates what is billed from what a subscription covers", async () => {
+    const row = {
+      inputTokens: 1000,
+      outputTokens: 50,
+      unpricedCalls: 0,
+    };
+    vi.mocked(getAskAiUsage).mockResolvedValue([
+      { ...row, provider: "gemini-api", model: "g-1", costUsd: 1.5 },
+      { ...row, provider: "gemini-api", model: "g-2", costUsd: 0.5 },
+      { ...row, provider: "claude-cli", model: "c", costUsd: 3 },
+      {
+        ...row,
+        provider: "codex-cli",
+        model: "new",
+        costUsd: 0,
+        unpricedCalls: 1,
+      },
+    ]);
+    open();
+    fireEvent.click(screen.getByRole("button", { name: "Tokens and cost" }));
+
+    const billed = await screen.findByText("API keys");
+    expect(billed.parentElement.textContent).toContain("$2.00");
+    expect(
+      screen.getByText(/Covered by subscriptions/).parentElement.textContent,
+    ).toContain("$3.00");
+    expect(screen.getByText("Unknown price")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("radio", { name: "All time" }));
+    await waitFor(() =>
+      expect(getAskAiUsage).toHaveBeenLastCalledWith(undefined),
+    );
   });
 
   it("keeps the chat open when Escape closes the settings", async () => {
