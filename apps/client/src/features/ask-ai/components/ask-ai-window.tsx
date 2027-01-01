@@ -12,7 +12,12 @@ import {
   Title,
   Tooltip,
 } from "@mantine/core";
-import { IconMessagePlus, IconSend, IconX } from "@tabler/icons-react";
+import {
+  IconMessagePlus,
+  IconSend,
+  IconSettings,
+  IconX,
+} from "@tabler/icons-react";
 import { useAtom } from "jotai";
 import { KeyboardEvent, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -26,9 +31,11 @@ type AskAiWindowProps = {
   isPending: boolean;
   error: string | null;
   isPageOpen: boolean;
+  modelLabel: string | null;
   onAsk: (question: string) => void;
   onRetry: () => void;
   onNewChat: () => void;
+  onOpenSettings: () => void;
   onClose: () => void;
 };
 
@@ -37,9 +44,11 @@ export function AskAiWindow({
   isPending,
   error,
   isPageOpen,
+  modelLabel,
   onAsk,
   onRetry,
   onNewChat,
+  onOpenSettings,
   onClose,
 }: AskAiWindowProps) {
   const { t } = useTranslation();
@@ -180,6 +189,16 @@ export function AskAiWindow({
               <IconSend size={18} />
             </ActionIcon>
           </Group>
+          <Button
+            variant="subtle"
+            color="gray"
+            size="compact-xs"
+            mt={6}
+            leftSection={<IconSettings size={14} />}
+            onClick={onOpenSettings}
+          >
+            {modelLabel ?? t("AI model")}
+          </Button>
         </div>
       </Paper>
     </Portal>

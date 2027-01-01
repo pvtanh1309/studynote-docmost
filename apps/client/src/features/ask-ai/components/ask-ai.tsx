@@ -1,7 +1,7 @@
 import { ActionIcon, Tooltip, UnstyledButton } from "@mantine/core";
 import { IconSparkles } from "@tabler/icons-react";
 import { useAtom } from "jotai";
-import { MouseEvent, useRef } from "react";
+import { MouseEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { matchPath, useLocation } from "react-router-dom";
 import {
@@ -9,12 +9,15 @@ import {
   askAiOpenAtom,
   createChat,
 } from "@/features/ask-ai/atoms/ask-ai-atoms.ts";
+import { useAskAiSettingsQuery } from "@/features/ask-ai/queries/ask-ai-settings-query.ts";
 import {
   askAi,
   type AskAiMessage,
 } from "@/features/ask-ai/services/ask-ai-service.ts";
+import { getModelLabel } from "@/features/ask-ai/utils/model-label.ts";
 import useUserRole from "@/hooks/use-user-role.tsx";
 import { extractPageSlugId } from "@/lib";
+import { AskAiSettingsModal } from "./ask-ai-settings.tsx";
 import { AskAiWindow } from "./ask-ai-window.tsx";
 
 const HISTORY_LENGTH = 6;
@@ -29,8 +32,10 @@ export function AskAi({ className }: { className?: string }) {
   const [chat, setChat] = useAtom(askAiChatAtom);
   const opener = useRef<HTMLButtonElement>(null);
   const { messages, isPending, error } = chat;
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const { data: settings } = useAskAiSettingsQuery(isOpen && isOwner);
 
-  // the server only answers the owner, whose Claude login it uses
+  // the server only answers the owner, whose login or API key it uses
   if (!isOwner) return null;
 
   const pageSlug = matchPath("/s/:spaceSlug/p/:pageSlug", pathname)?.params
@@ -132,6 +137,7 @@ export function AskAi({ className }: { className?: string }) {
           isPending={isPending}
           error={error}
           isPageOpen={!!pageSlug}
+          modelLabel={settings ? getModelLabel(settings) : null}
           onAsk={(question) =>
             // a question that failed has no answer, so it is not part of the chat
             send(
@@ -142,9 +148,15 @@ export function AskAi({ className }: { className?: string }) {
           }
           onRetry={retry}
           onNewChat={() => setChat(createChat(chat.id + 1))}
+          onOpenSettings={() => setIsSettingsOpen(true)}
           onClose={close}
         />
       )}
+      {/* outside the window, which closes on Escape */}
+      <AskAiSettingsModal
+        opened={isSettingsOpen}
+        onClose={() => setIsSettingsOpen(false)}
+      />
     </>
   );
 }

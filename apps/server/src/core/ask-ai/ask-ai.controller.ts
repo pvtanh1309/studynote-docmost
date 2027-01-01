@@ -18,12 +18,16 @@ import {
   ALL_NAMED_THROTTLERS_SKIPPED,
 } from '../../integrations/throttle/throttler-names';
 import { UserThrottlerGuard } from '../../integrations/throttle/user-throttler.guard';
-import { AskAiDto } from './ask-ai.dto';
+import { AskAiDto, UpdateAskAiSettingsDto } from './ask-ai.dto';
+import { AskAiSettingsService } from './ask-ai-settings.service';
 import { AskAiService } from './ask-ai.service';
 
 @Controller('ask-ai')
 export class AskAiController {
-  constructor(private readonly askAiService: AskAiService) {}
+  constructor(
+    private readonly askAiService: AskAiService,
+    private readonly settingsService: AskAiSettingsService,
+  ) {}
 
   @RequireSessionAuth()
   @UseGuards(JwtAuthGuard, UserThrottlerGuard)
@@ -31,10 +35,35 @@ export class AskAiController {
   @HttpCode(HttpStatus.OK)
   @Post()
   async ask(@Body() dto: AskAiDto, @AuthUser() user: User) {
-    // study-ai runs on the owner's personal Claude subscription
+    this.assertOwner(user);
+    return this.askAiService.ask(dto, user);
+  }
+
+  @RequireSessionAuth()
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @Post('settings')
+  async getSettings(@AuthUser() user: User) {
+    this.assertOwner(user);
+    return this.settingsService.getSettings(user.workspaceId);
+  }
+
+  @RequireSessionAuth()
+  @UseGuards(JwtAuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @Post('settings/update')
+  async updateSettings(
+    @Body() dto: UpdateAskAiSettingsDto,
+    @AuthUser() user: User,
+  ) {
+    this.assertOwner(user);
+    return this.settingsService.update(dto, user.workspaceId);
+  }
+
+  // study-ai runs on the owner's personal subscription or API key
+  private assertOwner(user: User): void {
     if (user.role !== UserRole.OWNER) {
       throw new ForbiddenException('Only the workspace owner can use Ask AI');
     }
-    return this.askAiService.ask(dto, user);
   }
 }
