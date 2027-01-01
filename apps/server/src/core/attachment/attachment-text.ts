@@ -1,14 +1,14 @@
-import { extractText } from '@docmost/pdf-inspector';
 import { load } from 'cheerio';
 import { docxToHtml } from '../../integrations/import/documents/docx';
 import { readOfficeArchive } from '../../integrations/import/documents/imported-document';
 import { pptxToHtml } from '../../integrations/import/documents/pptx';
+import { pdfToText } from './pdf-text';
 
 // Parsed XML takes about 50 times its size in memory, and running out stops the server
 const MAX_XML_BYTES = 20 * 1024 * 1024;
 
 const EXTRACTORS: Record<string, (buffer: Buffer) => Promise<string>> = {
-  '.pdf': async (buffer) => extractText(buffer),
+  '.pdf': pdfToText,
   '.docx': async (buffer) => {
     await checkXmlSize(buffer);
     return htmlToText((await docxToHtml(buffer)).html);

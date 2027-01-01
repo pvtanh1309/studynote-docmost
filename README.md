@@ -89,7 +89,7 @@ This repository is based on [Docmost](https://github.com/docmost/docmost) and is
 - Export pages and spaces to Word (.docx) and PDF in the community edition. Linked pages can be embedded in single-page exports.
 - Import Word, PDF and PowerPoint (.pptx) files as editable pages, with images stored as page attachments.
 - Embed PowerPoint files in a page as PDF, converted by Gotenberg.
-- Search the names and text of PDF, Word, PowerPoint, text and Markdown attachments.
+- Search the names and text of PDF, Word, PowerPoint, text and Markdown attachments. PDF text is read with Poppler when it is installed, as it is in the `Dockerfile` image.
 - Ask questions about pages and attachments in a chat window, with links to the sources. The answers come from a separate service, `study-ai`, set with `STUDY_AI_URL`; only the workspace owner can use it.
 - Enterprise Edition code is removed, along with the screens that depended on it.
 - Docker Compose reads secrets from `.env`, pins image versions, waits for healthy dependencies and runs Gotenberg for PDF conversion.
