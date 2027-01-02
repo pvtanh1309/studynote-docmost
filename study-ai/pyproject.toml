@@ -1,0 +1,18 @@
+[project]
+name = "study-ai"
+version = "0.1.0"
+description = "Answers questions about study notes, with citations"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=2.25.0",
+    "fastapi",
+    "httpx",
+    "uvicorn",
+]
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
