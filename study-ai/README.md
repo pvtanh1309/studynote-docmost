@@ -1,7 +1,7 @@
 # study-ai
 
 Answers questions about study notes, with citations. It is the AI service behind
-the "Ask AI" window in [studynote-docmost](https://github.com/pvtanh1309/studynote-docmost).
+the "Ask AI" window in Docmost. It lives in this repository and runs on its own.
 
 ```text
 Docmost server ── question ──────────────► /v1/queries ─► AI model ─► search words
@@ -13,6 +13,8 @@ Docmost does the searching because it knows who may read what. This service
 never opens the database.
 
 ## Run
+
+From the `study-ai` folder:
 
 Requires [uv](https://docs.astral.sh/uv/) and the
 [Claude CLI](https://code.claude.com/docs), signed in on the same machine
