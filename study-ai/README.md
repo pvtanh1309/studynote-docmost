@@ -14,12 +14,12 @@ never opens the database.
 
 ## Run
 
-From the `study-ai` folder:
-
 Requires [uv](https://docs.astral.sh/uv/) and the
 [Claude CLI](https://code.claude.com/docs), signed in on the same machine
 (run `claude` once). The Codex CLI (`codex login`) and
 an API key for Claude, Gemini or DeepSeek work too.
+
+Start it from the `study-ai` folder:
 
 ```sh
 uv run uvicorn study_ai.main:app --port 8100
